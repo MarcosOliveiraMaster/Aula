@@ -1,0 +1,258 @@
+import { ChevronLeft, ChevronRight, ExternalLink, Maximize, Pause, Pencil, Play, RotateCcw, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { navigate } from "./router";
+import { SlideView } from "./SlideView";
+import { deckChannel, loadDeck, saveDeck, type Deck } from "./store";
+
+type Msg = { type: "goto"; n: number } | { type: "deck-saved"; from: string } | { type: "hello" };
+
+/** Carrega a apresentação, acompanha o slide atual e sincroniza com as outras janelas. */
+function useShow(id: string, start: number, role: "show" | "presenter") {
+  const [deck, setDeck] = useState<Deck | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [n, setN] = useState(start);
+  const ch = useRef<BroadcastChannel | null>(null);
+  const deckRef = useRef<Deck | null>(null);
+  const nRef = useRef(n);
+  nRef.current = n;
+
+  const reload = useCallback(async () => {
+    const d = await loadDeck(id);
+    if (!d) return setMissing(true);
+    deckRef.current = d;
+    setDeck(d);
+  }, [id]);
+
+  useEffect(() => {
+    reload();
+    const c = deckChannel(id);
+    ch.current = c;
+    c.onmessage = (e: MessageEvent<Msg>) => {
+      const m = e.data;
+      if (m.type === "goto") setN(m.n);
+      else if (m.type === "deck-saved" && m.from !== role) reload();
+      else if (m.type === "hello" && role === "presenter") c.postMessage({ type: "goto", n: nRef.current });
+    };
+    if (role === "show") c.postMessage({ type: "hello" });
+    return () => c.close();
+  }, [id, reload, role]);
+
+  const go = useCallback((k: number) => {
+    const d = deckRef.current;
+    if (!d) return;
+    const next = Math.max(0, Math.min(d.slides.length - 1, k));
+    setN(next);
+    ch.current?.postMessage({ type: "goto", n: next });
+  }, []);
+
+  useEffect(() => {
+    const page = role === "show" ? "apresentar" : "apresentador";
+    history.replaceState(null, "", `#/${page}/${id}/${n + 1}`);
+  }, [n, id, role]);
+
+  return { deck, setDeck, deckRef, missing, n, go };
+}
+
+function useWindowSize() {
+  const [s, setS] = useState({ w: innerWidth, h: innerHeight });
+  useEffect(() => {
+    const on = () => setS({ w: innerWidth, h: innerHeight });
+    addEventListener("resize", on);
+    return () => removeEventListener("resize", on);
+  }, []);
+  return s;
+}
+
+const pad = (v: number) => String(v).padStart(2, "0");
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen?.().catch(() => {});
+}
+
+// =============================================================================
+// Tela da plateia
+
+export function Show({ id, start }: { id: string; start: number }) {
+  const { deck, missing, n, go } = useShow(id, start, "show");
+  const { w, h } = useWindowSize();
+  const [black, setBlack] = useState(false);
+  const [idle, setIdle] = useState(false);
+  const idleTimer = useRef(0);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const k = e.key;
+      if (["ArrowRight", "PageDown", " ", "Enter", "ArrowDown"].includes(k)) { e.preventDefault(); go(n + 1); }
+      else if (["ArrowLeft", "PageUp", "Backspace", "ArrowUp"].includes(k)) { e.preventDefault(); go(n - 1); }
+      else if (k === "Home") go(0);
+      else if (k === "End") go(1e6);
+      else if (k === "f" || k === "F") toggleFullscreen();
+      else if (k === "b" || k === "B" || k === ".") setBlack((b) => !b);
+      else if (k === "p" || k === "P") window.open(`#/apresentador/${id}/${n + 1}`, `apresentador-${id}`);
+      else if (k === "Escape" && !document.fullscreenElement) navigate(`#/editar/${id}/${n + 1}`);
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [n, go, id]);
+
+  const wake = () => {
+    setIdle(false);
+    clearTimeout(idleTimer.current);
+    idleTimer.current = window.setTimeout(() => setIdle(true), 2200);
+  };
+  useEffect(() => { wake(); return () => clearTimeout(idleTimer.current); }, []);
+
+  if (missing) return <div className="pl-empty dark">Apresentação não encontrada. <a href="#/">Voltar</a></div>;
+  if (!deck) return <div className="pl-empty dark">Carregando…</div>;
+
+  const scale = Math.min(w / deck.width, h / deck.height);
+  const total = deck.slides.length;
+  return (
+    <div
+      className={"pl-show" + (idle ? " idle" : "")}
+      onMouseMove={wake}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest(".pl-showbar")) return;
+        go(e.clientX < w / 3 ? n - 1 : n + 1);
+      }}
+    >
+      <div className="pl-showstage">
+        <SlideView deck={deck} html={deck.slides[n].html} width={deck.width * scale} />
+      </div>
+      {black && <div className="pl-black" />}
+      <div className="pl-progress"><div style={{ width: `${((n + 1) / total) * 100}%` }} /></div>
+      <div className="pl-showbar">
+        <button onClick={() => go(n - 1)} title="Anterior (←)"><ChevronLeft size={20} /></button>
+        <span>{pad(n + 1)} / {pad(total)}</span>
+        <button onClick={() => go(n + 1)} title="Próximo (→)"><ChevronRight size={20} /></button>
+        <button onClick={toggleFullscreen} title="Tela cheia (F)"><Maximize size={18} /></button>
+        <button onClick={() => window.open(`#/apresentador/${id}/${n + 1}`, `apresentador-${id}`)} title="Modo apresentador (P)">
+          <ExternalLink size={18} />
+        </button>
+        <button onClick={() => navigate(`#/editar/${id}/${n + 1}`)} title="Editar (Esc)"><Pencil size={18} /></button>
+      </div>
+    </div>
+  );
+}
+
+// =============================================================================
+// Modo apresentador: slide atual, próximo, notas (editáveis) e cronômetro
+
+export function Presenter({ id, start }: { id: string; start: number }) {
+  const { deck, setDeck, deckRef, missing, n, go } = useShow(id, start, "presenter");
+  const { w, h } = useWindowSize();
+  const [running, setRunning] = useState(true);
+  const [elapsed, setElapsed] = useState(0);
+  const [now, setNow] = useState(new Date());
+  const [noteSize, setNoteSize] = useState(() => +(localStorage.getItem("palestras:noteSize") || 20));
+  const [saved, setSaved] = useState(true);
+  const saveTimer = useRef(0);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      setNow(new Date());
+      if (running) setElapsed((e) => e + 1);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [running]);
+
+  useEffect(() => localStorage.setItem("palestras:noteSize", String(noteSize)), [noteSize]);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).tagName === "TEXTAREA") {
+        if (e.key === "Escape") (e.target as HTMLElement).blur();
+        return;
+      }
+      const k = e.key;
+      if (["ArrowRight", "PageDown", " ", "Enter", "ArrowDown"].includes(k)) { e.preventDefault(); go(n + 1); }
+      else if (["ArrowLeft", "PageUp", "Backspace", "ArrowUp"].includes(k)) { e.preventDefault(); go(n - 1); }
+      else if (k === "Home") go(0);
+      else if (k === "End") go(1e6);
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [n, go]);
+
+  const setNotes = (v: string) => {
+    const d = deckRef.current!;
+    const next = { ...d, slides: d.slides.map((s, i) => (i === n ? { ...s, notes: v } : s)) };
+    deckRef.current = next;
+    setDeck(next);
+    setSaved(false);
+    clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(async () => {
+      await saveDeck(deckRef.current!, "presenter");
+      setSaved(true);
+    }, 600);
+  };
+
+  if (missing) return <div className="pl-empty dark">Apresentação não encontrada. <a href="#/">Voltar</a></div>;
+  if (!deck) return <div className="pl-empty dark">Carregando…</div>;
+
+  const total = deck.slides.length;
+  const curW = Math.max(320, Math.min(w * 0.6, (h - 330) * (deck.width / deck.height)));
+  const nextW = Math.max(200, Math.min(w - curW - 90, 420));
+  const mm = Math.floor(elapsed / 60);
+  const ss = elapsed % 60;
+
+  return (
+    <div className="pl-presenter">
+      <header>
+        <strong>{deck.title}</strong>
+        <span className="pl-clock">{now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+        <span className="pl-timer">
+          {pad(Math.floor(mm / 60))}:{pad(mm % 60)}:{pad(ss)}
+          <button onClick={() => setRunning((r) => !r)} title={running ? "Pausar" : "Continuar"}>
+            {running ? <Pause size={16} /> : <Play size={16} />}
+          </button>
+          <button onClick={() => setElapsed(0)} title="Zerar cronômetro"><RotateCcw size={16} /></button>
+        </span>
+        <div className="pl-spacer" />
+        <button className="pl-btn" onClick={() => window.open(`#/apresentar/${id}/${n + 1}`, `plateia-${id}`)}>
+          <ExternalLink size={16} /> Abrir tela da plateia
+        </button>
+        <button className="pl-btn" onClick={() => navigate(`#/editar/${id}/${n + 1}`)}><Pencil size={16} /> Editar</button>
+        <button className="pl-icon" onClick={() => (window.opener ? window.close() : navigate("#/"))} title="Fechar"><X size={18} /></button>
+      </header>
+      <div className="pl-pgrid">
+        <section>
+          <div className="pl-plabel">Agora · {n + 1} / {total}</div>
+          <SlideView deck={deck} html={deck.slides[n].html} width={curW} />
+          <div className="pl-pnav">
+            <button className="pl-btn" onClick={() => go(n - 1)} disabled={n === 0}><ChevronLeft size={18} /> Anterior</button>
+            <button className="pl-btn primary" onClick={() => go(n + 1)} disabled={n === total - 1}>Próximo <ChevronRight size={18} /></button>
+          </div>
+        </section>
+        <section>
+          <div className="pl-plabel">Próximo</div>
+          {n + 1 < total ? (
+            <SlideView deck={deck} html={deck.slides[n + 1].html} width={nextW} />
+          ) : (
+            <div className="pl-endcard" style={{ width: nextW, height: (nextW * deck.height) / deck.width }}>Fim da apresentação</div>
+          )}
+          <div className="pl-mini">
+            {deck.slides.map((s, i) => (
+              <button key={s.id} className={i === n ? "on" : ""} onClick={() => go(i)} title={`Ir ao slide ${i + 1}`}>{i + 1}</button>
+            ))}
+          </div>
+        </section>
+      </div>
+      <div className="pl-pnotes">
+        <div className="pl-plabel">
+          Notas do slide {n + 1} <span className={"pl-status " + (saved ? "saved" : "dirty")}>{saved ? "salvas" : "salvando…"}</span>
+          <div className="pl-spacer" />
+          <button className="pl-icon" onClick={() => setNoteSize((s) => Math.max(12, s - 2))} title="Letra menor">A−</button>
+          <button className="pl-icon" onClick={() => setNoteSize((s) => Math.min(48, s + 2))} title="Letra maior">A+</button>
+        </div>
+        <textarea
+          style={{ fontSize: noteSize }}
+          value={deck.slides[n].notes}
+          placeholder="Sem notas neste slide. Escreva aqui: o texto é salvo automaticamente."
+          onChange={(e) => setNotes(e.target.value)}
+        />
+      </div>
+    </div>
+  );
+}

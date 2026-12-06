@@ -1,0 +1,132 @@
+// Funções de edição que mexem direto no DOM do slide (dentro do Shadow DOM).
+
+/** Marca como editáveis os elementos que têm texto próprio (fora de SVG). */
+export function markEditable(root: ShadowRoot | Element) {
+  const walk = (el: Element, inside: boolean) => {
+    if (el instanceof SVGElement || el.tagName === "IMG" || el.tagName === "STYLE" || el.tagName === "SCRIPT") return;
+    let editable = inside;
+    if (!inside) {
+      const ownText = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent!.trim() !== "");
+      if (ownText || el.classList.contains("tbox")) {
+        el.setAttribute("contenteditable", "true");
+        el.setAttribute("spellcheck", "false");
+        editable = true;
+      }
+    }
+    for (const c of Array.from(el.children)) walk(c, editable);
+  };
+  for (const c of Array.from(root.children)) walk(c, false);
+}
+
+/** HTML do slide sem as marcas de edição. */
+export function serialize(root: ShadowRoot): string {
+  const box = document.createElement("div");
+  for (const c of Array.from(root.childNodes)) box.appendChild(c.cloneNode(true));
+  box.querySelectorAll("[contenteditable]").forEach((e) => {
+    e.removeAttribute("contenteditable");
+    e.removeAttribute("spellcheck");
+  });
+  return box.innerHTML;
+}
+
+/** O elemento-figura que deve ser redimensionado quando se clica numa imagem. */
+export function resolveFigure(t: Element | null): HTMLElement | null {
+  if (!t) return null;
+  const fig = t.closest<HTMLElement>("[data-fig], .char");
+  if (fig) return fig;
+  const img = t.closest<HTMLElement>("img, video");
+  if (!img) return null;
+  // Se a imagem ocupa 100% de um invólucro com largura própria, redimensiona o invólucro.
+  const p = img.parentElement as HTMLElement | null;
+  if (p && p.style.width && p.children.length <= 3 && /100%/.test(img.style.width || "")) return p;
+  return img;
+}
+
+export function slideRoot(root: ShadowRoot): HTMLElement {
+  return (root.querySelector("section.slide, .slide, section") as HTMLElement) || (root.firstElementChild as HTMLElement);
+}
+
+// ---------------------------------------------------------------------------
+// Tamanho e posição das figuras
+
+const num = (v: string | undefined, d = 0) => (v ? parseFloat(v) || d : d);
+
+function split(v: string): [number, string] {
+  const m = /^(-?[\d.]+)([a-z%]*)$/.exec(v.trim());
+  return m ? [parseFloat(m[1]), m[2] || "px"] : [0, "px"];
+}
+
+export function getScale(el: HTMLElement): number {
+  return num(el.dataset.scale, 1);
+}
+
+/** Aplica um fator de tamanho (1 = tamanho original da figura). */
+export function setScale(el: HTMLElement, s: number, viewScale: number) {
+  s = Math.max(0.1, Math.min(4, Math.round(s * 100) / 100));
+  if (!el.dataset.w0) {
+    el.dataset.w0 = el.style.width || `${Math.round(el.getBoundingClientRect().width / viewScale)}px`;
+    el.dataset.h0 = el.style.height || "";
+  }
+  const [w, wu] = split(el.dataset.w0);
+  el.style.width = `${+(w * s).toFixed(2)}${wu}`;
+  if (el.dataset.h0) {
+    const [h, hu] = split(el.dataset.h0);
+    el.style.height = `${+(h * s).toFixed(2)}${hu}`;
+  } else if (el.tagName === "IMG") {
+    el.style.height = "auto";
+  }
+  el.style.maxWidth = "none";
+  el.style.maxHeight = "none";
+  el.dataset.scale = String(s);
+}
+
+export function getOffset(el: HTMLElement): [number, number] {
+  return [num(el.dataset.tx), num(el.dataset.ty)];
+}
+
+export function setOffset(el: HTMLElement, x: number, y: number) {
+  x = Math.round(x);
+  y = Math.round(y);
+  el.dataset.tx = String(x);
+  el.dataset.ty = String(y);
+  el.style.translate = x || y ? `${x}px ${y}px` : "";
+}
+
+export function resetFigure(el: HTMLElement, viewScale: number) {
+  if (el.dataset.w0 !== undefined) setScale(el, 1, viewScale);
+  setOffset(el, 0, 0);
+  el.style.maxWidth = "";
+  el.style.maxHeight = "";
+}
+
+// ---------------------------------------------------------------------------
+// Texto
+
+export function fontSizeOf(el: HTMLElement): number {
+  return Math.round(parseFloat(getComputedStyle(el).fontSize) || 16);
+}
+
+export function changeFontSize(el: HTMLElement, delta: number) {
+  const next = Math.max(8, Math.min(200, fontSizeOf(el) + delta));
+  el.style.fontSize = `${next}px`;
+}
+
+/** Caixa de texto nova, posicionada livremente no slide. */
+export function newTextBox(x: number, y: number): HTMLElement {
+  const box = document.createElement("div");
+  box.className = "tbox";
+  box.dataset.added = "1";
+  box.style.cssText = `position:absolute;left:${x}px;top:${y}px;z-index:30;min-width:60px;max-width:900px;font:600 32px/1.2 Poppins, Inter, sans-serif;color:#2b2118;`;
+  box.textContent = "Novo texto";
+  return box;
+}
+
+export function newImage(src: string, x: number, y: number, width: number): HTMLElement {
+  const img = document.createElement("img");
+  img.src = src;
+  img.alt = "";
+  img.dataset.fig = "1";
+  img.dataset.added = "1";
+  img.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${width}px;height:auto;z-index:25;border-radius:12px;`;
+  return img;
+}

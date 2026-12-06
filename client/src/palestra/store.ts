@@ -1,0 +1,150 @@
+// Armazenamento das apresentações no navegador (IndexedDB).
+// Cada apresentação ("deck") guarda o CSS original, os slides em HTML e as notas do apresentador.
+
+export type Slide = {
+  id: string;
+  html: string;
+  notes: string;
+  /** HTML como o slide chegou (importação ou criação), para "desfazer alterações do slide". */
+  original?: string;
+};
+
+export type Deck = {
+  id: string;
+  title: string;
+  width: number;
+  height: number;
+  css: string;
+  slides: Slide[];
+  /** Endereço do arquivo de origem, quando a apresentação vem junto com o site. */
+  source?: string;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type DeckSummary = Pick<Deck, "id" | "title" | "width" | "height" | "updatedAt" | "createdAt" | "source"> & {
+  count: number;
+};
+
+const DB_NAME = "palestras";
+const STORE = "decks";
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+
+function openDb(): Promise<IDBDatabase> {
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        req.result.createObjectStore(STORE, { keyPath: "id" });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  return dbPromise;
+}
+
+function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return openDb().then(
+    (db) =>
+      new Promise<T>((resolve, reject) => {
+        const t = db.transaction(STORE, mode);
+        const req = run(t.objectStore(STORE));
+        t.oncomplete = () => resolve(req.result);
+        t.onerror = () => reject(t.error);
+        t.onabort = () => reject(t.error);
+      }),
+  );
+}
+
+export async function listDecks(): Promise<DeckSummary[]> {
+  const all = await tx<Deck[]>("readonly", (s) => s.getAll() as IDBRequest<Deck[]>);
+  return all
+    .map(({ slides, css: _css, ...rest }) => ({ ...rest, count: slides.length }))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export function getDeck(id: string): Promise<Deck | undefined> {
+  return tx<Deck | undefined>("readonly", (s) => s.get(id) as IDBRequest<Deck | undefined>);
+}
+
+export async function saveDeck(deck: Deck, from = "local"): Promise<Deck> {
+  const saved = { ...deck, updatedAt: Date.now() };
+  await tx("readwrite", (s) => s.put(saved));
+  deckChannel(deck.id).postMessage({ type: "deck-saved", from });
+  return saved;
+}
+
+export function deleteDeck(id: string): Promise<undefined> {
+  return tx("readwrite", (s) => s.delete(id) as IDBRequest<undefined>);
+}
+
+// ---------------------------------------------------------------------------
+// Apresentações que acompanham o site (pasta client/public/palestras).
+
+export const BUNDLED = [{ id: "nova-palestra-master", url: "palestras/nova-palestra-master/deck.json" }];
+
+export async function fetchBundled(url: string): Promise<Deck> {
+  const res = await fetch(url, { cache: "no-cache" });
+  if (!res.ok) throw new Error(`Não foi possível carregar ${url}`);
+  const data = await res.json();
+  return normalizeDeck({ ...data, source: url });
+}
+
+/** Garante que as apresentações do site estejam na biblioteca (sem sobrescrever edições). */
+export async function ensureBundled(): Promise<void> {
+  for (const b of BUNDLED) {
+    if (localStorage.getItem(`palestras:seed:${b.id}`)) continue;
+    const exists = await getDeck(b.id);
+    if (!exists) await saveDeck(await fetchBundled(b.url));
+    localStorage.setItem(`palestras:seed:${b.id}`, "1");
+  }
+}
+
+// ---------------------------------------------------------------------------
+
+export function uid(prefix = ""): string {
+  return prefix + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+}
+
+/** Completa campos ausentes de uma apresentação vinda de arquivo. */
+export function normalizeDeck(d: Omit<Partial<Deck>, "slides"> & { slides: Partial<Slide>[] }): Deck {
+  const now = Date.now();
+  return {
+    id: d.id || uid("p-"),
+    title: d.title || "Apresentação sem título",
+    width: d.width || 1280,
+    height: d.height || 720,
+    css: d.css || "",
+    source: d.source,
+    createdAt: d.createdAt || now,
+    updatedAt: d.updatedAt || now,
+    slides: d.slides.map((s) => ({
+      id: s.id || uid("s-"),
+      html: s.html || "",
+      notes: s.notes || "",
+      original: s.original ?? s.html ?? "",
+    })),
+  };
+}
+
+export function deckChannel(id: string): BroadcastChannel {
+  return new BroadcastChannel(`palestra:${id}`);
+}
+
+/** Texto simples de um slide (para buscas e títulos de miniaturas). */
+export function slideTitle(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const h = doc.querySelector("h1, h2, h3, .kick, p");
+  return (h?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
+}
+
+/** Abre uma apresentação; na primeira visita, prepara antes as que vêm com o site. */
+export async function loadDeck(id: string): Promise<Deck | undefined> {
+  const bundled = BUNDLED.find((b) => b.id === id);
+  if (bundled) await ensureBundled().catch(() => {});
+  const deck = await getDeck(id);
+  if (deck || !bundled) return deck;
+  return saveDeck(await fetchBundled(bundled.url));
+}
