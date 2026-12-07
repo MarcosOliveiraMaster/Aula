@@ -42,6 +42,7 @@ Para incluir outra sugestão, coloque o arquivo na pasta e acrescente uma linha 
 (`src`, `label`, `w`, `h`). Ao trocar a imagem de uma figura, a altura é mantida e a proporção se ajusta à nova imagem.
 
 As notas do apresentador da apresentação incluída vêm do roteiro da palestra (fala, sobre e indicadores de cada tópico).
+Os slides 24 a 29 trazem o minicurso "IA na prática docente" (landing pages de revisão e atividades mobile).
 
 ## Como a apresentação incluída foi preparada
 
