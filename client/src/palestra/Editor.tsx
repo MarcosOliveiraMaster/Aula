@@ -15,10 +15,20 @@ import {
   Trash2,
   Type,
   Undo2,
+  Link2,
+  Maximize2,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  MOCKUP,
   changeFontSize,
+  clearMedia,
+  embedUrl,
+  mediaOf,
+  setMedia,
+  type MediaKind,
   fontSizeOf,
   getOffset,
   getScale,
@@ -37,7 +47,7 @@ import { navigate } from "./router";
 import { SlideView } from "./SlideView";
 import { deckChannel, getDeck, loadDeck, saveDeck, uid, type Deck } from "./store";
 
-type Sel = { kind: "fig" | "text" | "box"; el: HTMLElement };
+type Sel = { kind: "fig" | "text" | "box" | "media"; el: HTMLElement };
 type Box = { left: number; top: number; width: number; height: number };
 
 export default function Editor({ id, start }: { id: string; start: number }) {
@@ -225,6 +235,13 @@ export default function Editor({ id, start }: { id: string; start: number }) {
         const e = ev as PointerEvent;
         const target = e.composedPath()[0] as Element;
         if (!(target instanceof Element)) return;
+        const screen = target.closest<HTMLElement>(MOCKUP);
+        if (screen) {
+          e.preventDefault();
+          (document.activeElement as HTMLElement | null)?.blur?.();
+          select({ kind: "media", el: screen });
+          return;
+        }
         const fig = resolveFigure(target);
         if (fig) {
           e.preventDefault();
@@ -326,6 +343,31 @@ export default function Editor({ id, start }: { id: string; start: number }) {
     };
     reader.readAsDataURL(file);
   };
+
+  // ---------------------------------------------------------------- mídia nos mockups
+  const mediaInput = useRef<HTMLInputElement>(null);
+  const mediaFile = (file: File) => {
+    const s = selRef.current;
+    if (!s || s.kind !== "media") return;
+    const kind: MediaKind = file.type.startsWith("video/") ? "video" : "image";
+    if (kind === "video" && file.size > 40 * 1024 * 1024 && !confirm(
+      `Este vídeo tem ${Math.round(file.size / 1048576)} MB. Ele fica guardado dentro da apresentação e deixa o arquivo pesado. Continuar? (Dica: um link do YouTube ou Vimeo não pesa nada.)`,
+    )) return;
+    const reader = new FileReader();
+    reader.onload = () => act(() => setMedia(s.el, kind, reader.result as string));
+    reader.readAsDataURL(file);
+  };
+  const mediaLink = () => {
+    const s = selRef.current;
+    if (!s || s.kind !== "media") return;
+    const url = prompt("Cole o link do vídeo (YouTube, Vimeo ou arquivo .mp4) ou da imagem:")?.trim();
+    if (!url) return;
+    const embed = embedUrl(url);
+    if (embed) act(() => setMedia(s.el, "embed", embed));
+    else if (/\.(mp4|webm|ogg|mov)(\?|#|$)/i.test(url)) act(() => setMedia(s.el, "video", url));
+    else act(() => setMedia(s.el, "image", url));
+  };
+  const swapImage = useRef<HTMLInputElement>(null);
 
   const removeSel = () => {
     const s = selRef.current;
@@ -544,9 +586,78 @@ export default function Editor({ id, start }: { id: string; start: number }) {
                 <button className="pl-icon" title="Aumentar 10%" onClick={() => act(() => setScale(sel.el, figScale + 0.1, viewScale))}><Plus size={16} /></button>
                 <span className="pl-val">{Math.round(figScale * 100)}%</span>
                 <button className="pl-icon" title="Tamanho e posição originais" onClick={() => act(() => resetFigure(sel.el, viewScale))}><RotateCcw size={16} /></button>
+                {sel.el.querySelector("img") || sel.el.tagName === "IMG" ? (
+                  <button className="pl-icon" title="Trocar a imagem" onClick={() => swapImage.current?.click()}><ImagePlus size={16} /></button>
+                ) : null}
+                <input
+                  ref={swapImage}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!f) return;
+                    const img = (sel.el.tagName === "IMG" ? sel.el : sel.el.querySelector("img")) as HTMLImageElement | null;
+                    const r = new FileReader();
+                    r.onload = () => img && act(() => img.setAttribute("src", r.result as string));
+                    r.readAsDataURL(f);
+                  }}
+                />
                 <button className="pl-icon danger" title="Remover figura" onClick={removeSel}><Trash2 size={16} /></button>
               </div>
             )}
+
+            {sel?.kind === "media" && (() => {
+              const m = mediaOf(sel.el);
+              const isVideo = m?.tagName === "VIDEO";
+              return (
+                <div className="pl-group sel">
+                  <span className="pl-label">Tela do mockup</span>
+                  <button className="pl-btn" onClick={() => mediaInput.current?.click()} title="Escolher imagem ou vídeo do computador">
+                    <ImagePlus size={16} /> Imagem ou vídeo
+                  </button>
+                  <button className="pl-btn" onClick={mediaLink} title="Usar um link (YouTube, Vimeo, .mp4 ou imagem)">
+                    <Link2 size={16} /> Link
+                  </button>
+                  <input
+                    ref={mediaInput}
+                    type="file"
+                    accept="image/*,video/*"
+                    hidden
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (f) mediaFile(f);
+                    }}
+                  />
+                  {m && m.tagName !== "IFRAME" && (
+                    <button
+                      className={"pl-icon" + (m.style.objectFit === "contain" ? " on" : "")}
+                      title={m.style.objectFit === "contain" ? "Preencher a tela (corta as bordas)" : "Mostrar inteiro (sem cortar)"}
+                      onClick={() => act(() => { m.style.objectFit = m.style.objectFit === "contain" ? "cover" : "contain"; m.style.background = m.style.objectFit === "contain" ? "#000" : ""; })}
+                    >
+                      <Maximize2 size={16} />
+                    </button>
+                  )}
+                  {isVideo && (
+                    <button
+                      className={"pl-icon" + (m!.hasAttribute("muted") ? "" : " on")}
+                      title={m!.hasAttribute("muted") ? "Vídeo sem som: clique para tocar com som" : "Vídeo com som: clique para silenciar"}
+                      onClick={() => act(() => {
+                        const v = m as HTMLVideoElement;
+                        if (v.hasAttribute("muted")) { v.removeAttribute("muted"); v.muted = false; } else { v.setAttribute("muted", ""); v.muted = true; }
+                      })}
+                    >
+                      {m!.hasAttribute("muted") ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                    </button>
+                  )}
+                  {m && (
+                    <button className="pl-icon danger" title="Tirar a mídia (volta o marcador)" onClick={() => act(() => clearMedia(sel.el))}><Trash2 size={16} /></button>
+                  )}
+                </div>
+              );
+            })()}
 
             {(sel?.kind === "text" || sel?.kind === "box") && (
               <div className="pl-group sel" onPointerDown={(e) => e.preventDefault()}>
@@ -590,7 +701,7 @@ export default function Editor({ id, start }: { id: string; start: number }) {
               />
               {sel && box && (
                 <div className={"pl-frame " + sel.kind} style={box}>
-                  {sel.kind !== "text" && (
+                  {(sel.kind === "fig" || sel.kind === "box") && (
                     <>
                       {sel.kind === "box" && (
                         <span className="pl-grip" title="Arraste para mover" onPointerDown={(e) => { e.preventDefault(); startDrag(e, sel.el, "move"); }}>⠿</span>
@@ -624,7 +735,7 @@ export default function Editor({ id, start }: { id: string; start: number }) {
         </main>
       </div>
       <footer className="pl-hint">
-        Clique num texto para editar · clique numa figura para mudar o tamanho (cantos) ou arrastar · setas movem a figura (Shift = 10px) ·
+        Clique num texto para editar · clique numa figura para mudar o tamanho (cantos) ou arrastar · clique na tela de um mockup para pôr imagem ou vídeo · setas movem a figura (Shift = 10px) ·
         duplo clique em textos de gráficos · Ctrl+S salva · F5 apresenta
       </footer>
     </div>

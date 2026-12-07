@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { playSlide } from "./motion";
 import type { Deck } from "./store";
 
 // Cada slide é desenhado dentro de um Shadow DOM, com o CSS original da apresentação.
@@ -63,6 +64,12 @@ export function editorSheet(): CSSStyleSheet {
       .char, [data-fig] { cursor: move; }
       svg text { cursor: pointer; }
       .tbox:empty::before { content: "Digite aqui"; opacity: .4; }
+      .screen, .pscreen, [data-media] { cursor: pointer; }
+      .screen:hover, .pscreen:hover, [data-media]:hover { outline: 3px dashed rgba(43,124,255,.7); outline-offset: -3px; }
+      .screen iframe, .pscreen iframe, [data-media] iframe { pointer-events: none; }
+      /* frases do texto digitado: no editor aparecem todas, para editar */
+      .typing [data-phrase] + [data-phrase] { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(0,0,0,.15); opacity: .75; }
+      .typing [data-phrase] { display: block; }
     `);
   }
   return editSheet;
@@ -76,9 +83,11 @@ type Props = {
   editable?: boolean;
   className?: string;
   onRoot?: (root: ShadowRoot) => void;
+  /** Toca as animações ao mostrar o slide; o número é a direção (1 avança, -1 volta, 0 sem deslizar). */
+  animate?: number;
 };
 
-export function SlideView({ deck, html, width, editable, className, onRoot }: Props) {
+export function SlideView({ deck, html, width, editable, className, onRoot, animate }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const scale = width / deck.width;
 
@@ -92,6 +101,9 @@ export function SlideView({ deck, html, width, editable, className, onRoot }: Pr
     const root = host.current!.shadowRoot!;
     root.innerHTML = html;
     onRoot?.(root);
+    if (animate === undefined) return;
+    const stop = playSlide(root, animate);
+    return stop;
     // onRoot é chamado de propósito só quando o HTML muda.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [html]);

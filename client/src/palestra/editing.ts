@@ -4,6 +4,7 @@
 export function markEditable(root: ShadowRoot | Element) {
   const walk = (el: Element, inside: boolean) => {
     if (el instanceof SVGElement || el.tagName === "IMG" || el.tagName === "STYLE" || el.tagName === "SCRIPT") return;
+    if (el.matches(MOCKUP)) return; // telas de mockup recebem imagem/vídeo, não texto
     let editable = inside;
     if (!inside) {
       const ownText = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent!.trim() !== "");
@@ -27,6 +28,55 @@ export function serialize(root: ShadowRoot): string {
     e.removeAttribute("spellcheck");
   });
   return box.innerHTML;
+}
+
+/** Telas dos mockups (celular, tela do notebook…) que podem receber imagem ou vídeo. */
+export const MOCKUP = ".screen, .pscreen, [data-media]";
+
+export type MediaKind = "image" | "video" | "embed";
+
+const MEDIA_STYLE = "width:100%;height:100%;object-fit:cover;display:block;border:0;";
+
+/** Converte um link do YouTube/Vimeo no endereço para incorporar; devolve null se não for um deles. */
+export function embedUrl(url: string): string | null {
+  const yt = /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/.exec(url);
+  if (yt) return `https://www.youtube.com/embed/${yt[1]}?autoplay=1&mute=1&loop=1&playlist=${yt[1]}&controls=0&rel=0&playsinline=1`;
+  const vm = /vimeo\.com\/(?:video\/)?(\d+)/.exec(url);
+  if (vm) return `https://player.vimeo.com/video/${vm[1]}?autoplay=1&muted=1&loop=1&background=1`;
+  return null;
+}
+
+/** Coloca uma imagem ou vídeo dentro da tela de um mockup. */
+export function setMedia(screen: HTMLElement, kind: MediaKind, src: string) {
+  if (screen.dataset.ph === undefined) screen.dataset.ph = screen.innerHTML;
+  screen.innerHTML = "";
+  let el: HTMLElement;
+  if (kind === "image") {
+    el = document.createElement("img");
+    el.setAttribute("alt", "");
+  } else if (kind === "video") {
+    el = document.createElement("video");
+    for (const a of ["autoplay", "muted", "loop", "playsinline"]) el.setAttribute(a, "");
+  } else {
+    el = document.createElement("iframe");
+    el.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture; fullscreen");
+    el.setAttribute("allowfullscreen", "");
+  }
+  el.className = "media";
+  el.setAttribute("style", MEDIA_STYLE);
+  el.setAttribute("src", src);
+  screen.appendChild(el);
+}
+
+export function mediaOf(screen: HTMLElement): HTMLElement | null {
+  return screen.querySelector<HTMLElement>(":scope > .media");
+}
+
+/** Volta a tela do mockup ao que era antes (o marcador "vídeo"/"foto"). */
+export function clearMedia(screen: HTMLElement) {
+  if (screen.dataset.ph === undefined) return;
+  screen.innerHTML = screen.dataset.ph;
+  delete screen.dataset.ph;
 }
 
 /** O elemento-figura que deve ser redimensionado quando se clica numa imagem. */
@@ -118,6 +168,7 @@ export function newTextBox(x: number, y: number): HTMLElement {
   box.dataset.added = "1";
   box.style.cssText = `position:absolute;left:${x}px;top:${y}px;z-index:30;min-width:60px;max-width:900px;font:600 32px/1.2 Poppins, Inter, sans-serif;color:#2b2118;`;
   box.textContent = "Novo texto";
+  box.dataset.anim = "fade-up";
   return box;
 }
 
@@ -127,6 +178,7 @@ export function newImage(src: string, x: number, y: number, width: number): HTML
   img.alt = "";
   img.dataset.fig = "1";
   img.dataset.added = "1";
+  img.dataset.anim = "fade-up";
   img.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${width}px;height:auto;z-index:25;border-radius:12px;`;
   return img;
 }
