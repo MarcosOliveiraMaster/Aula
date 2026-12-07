@@ -47,6 +47,8 @@ import {
 import { blankSlideHtml, exportHtml, exportJson } from "./files";
 import { ImagePicker, type GalleryImage } from "./Gallery";
 import { useNotesLayout } from "./notesLayout";
+import { NotesEditor } from "./NotesEditor";
+import { notesText } from "./notesFormat";
 import { navigate } from "./router";
 import { SlideView } from "./SlideView";
 import { deckChannel, getDeck, loadDeck, saveDeck, uid, type Deck } from "./store";
@@ -596,7 +598,7 @@ export default function Editor({ id, start }: { id: string; start: number }) {
             <button key={s.id} className={"pl-thumb" + (i === cur ? " on" : "")} onClick={() => goTo(i)}>
               <span className="pl-num">{i + 1}</span>
               <SlideView deck={deck} html={s.html} width={thumbW} />
-              {s.notes.trim() && <span className="pl-hasnote" title="Tem notas do apresentador">✎</span>}
+              {notesText(s.notes).trim() && <span className="pl-hasnote" title="Tem notas do apresentador">✎</span>}
             </button>
           ))}
           <button className="pl-addslide" onClick={slideOps.add}><Plus size={16} /> Novo slide</button>
@@ -745,7 +747,7 @@ export default function Editor({ id, start }: { id: string; start: number }) {
           <div className="pl-resize" onPointerDown={notes.startResize} onDoubleClick={notes.reset} title={notes.barTitle} />
           <div className="pl-notes" style={notes.style}>
             <div className="pl-noteshead">
-              <label htmlFor="pl-notes">Notas do apresentador · slide {cur + 1}</label>
+              <label>Notas do apresentador · slide {cur + 1}</label>
               <div className="pl-spacer" />
               <button
                 className="pl-icon"
@@ -755,12 +757,13 @@ export default function Editor({ id, start }: { id: string; start: number }) {
                 {notes.side ? <PanelBottom size={16} /> : <PanelRight size={16} />}
               </button>
             </div>
-            <textarea
+            <NotesEditor
+              key={slide.id}
               id="pl-notes"
               placeholder="Escreva aqui o que você quer falar neste slide. Só você vê, no modo apresentador."
               value={slide.notes}
-              onChange={(e) => {
-                const v = e.target.value;
+              onChange={(v) => {
+                if (v === deckRef.current?.slides[curRef.current]?.notes) return;
                 update((d) => ({ ...d, slides: d.slides.map((s, i) => (i === cur ? { ...s, notes: v } : s)) }));
               }}
             />

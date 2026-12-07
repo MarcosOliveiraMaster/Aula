@@ -1,5 +1,6 @@
 // Ler (importar) e gravar (exportar) apresentações.
 import { playSlide } from "./motion";
+import { notesToHtml } from "./notesFormat";
 import { normalizeDeck, slideTitle, uid, type Deck, type Slide } from "./store";
 
 // ---------------------------------------------------------------------------
@@ -88,7 +89,7 @@ export async function exportHtml(deck: Deck) {
   const slides = full.slides
     .map(
       (s, i) =>
-        `<div class="pp-s" data-n="${i + 1}"${i ? " hidden" : ""}>${s.html}<aside class="pp-notes">${esc(s.notes)}</aside></div>`,
+        `<div class="pp-s" data-n="${i + 1}"${i ? " hidden" : ""}>${s.html}<aside class="pp-notes">${notesToHtml(s.notes)}</aside></div>`,
     )
     .join("\n");
   const titles = full.slides.map((s, i) => slideTitle(s.html) || `Slide ${i + 1}`);
@@ -118,8 +119,9 @@ body.pp-showtop #pp-top{display:flex}
 .pp-tip{position:absolute;top:calc(100% - 4px);left:50%;transform:translateX(-50%);width:max-content;max-width:280px;padding:8px 11px;border-radius:10px;background:#fff;color:#241b14;font:500 13px/1.35 system-ui,sans-serif;text-align:left;box-shadow:0 10px 30px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .15s}
 .pp-seg:first-child .pp-tip{left:0;transform:none}.pp-seg:last-child .pp-tip{left:auto;right:0;transform:none}
 .pp-seg:hover .pp-tip{opacity:1}
-#pp-note{position:fixed;left:16px;right:16px;bottom:24px;max-height:40vh;overflow:auto;padding:14px 18px;border-radius:14px;background:rgba(0,0,0,.82);color:#fff;font:16px/1.5 system-ui,sans-serif;white-space:pre-wrap;z-index:10;display:none}
+#pp-note{position:fixed;left:16px;right:16px;bottom:24px;max-height:40vh;overflow:auto;padding:14px 18px;border-radius:14px;background:rgba(0,0,0,.82);color:#fff;font:16px/1.5 system-ui,sans-serif;z-index:10;display:none}
 body.pp-shownotes #pp-note{display:block}
+#pp-note ul,#pp-note ol{margin:4px 0;padding-left:24px}#pp-note p{margin:0}
 @media print{@page{size:${W}px ${H}px;margin:0}html,body{height:auto;overflow:visible;background:#fff}#pp-stage{position:static;transform:none!important}.pp-s,.pp-s[hidden]{display:block;position:relative;break-after:page}#pp-top,#pp-note{display:none!important}}
 </style></head>
 <body><nav id="pp-top">${segs}</nav><div id="pp-stage">
@@ -135,7 +137,7 @@ if(stop){stop();stop=null;}
 S.forEach(function(e,k){e.hidden=k!==i});
 B.forEach(function(b,k){b.className='pp-seg'+(k<i?' done':k===i?' on':'')});
 try{stop=playSlide(S[i],dir);}catch(err){}
-var nt=S[i].querySelector('.pp-notes');document.getElementById('pp-note').textContent=nt?nt.textContent:'';
+var nt=S[i].querySelector('.pp-notes');document.getElementById('pp-note').innerHTML=nt?nt.innerHTML:'';
 history.replaceState(null,'','#'+(i+1));}
 addEventListener('resize',fit);
 addEventListener('keydown',function(e){var k=e.key;

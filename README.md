@@ -41,7 +41,8 @@ imagens de `client/public/palestras/galeria/` (personagens sem fundo), além da 
 Para incluir outra sugestão, coloque o arquivo na pasta e acrescente uma linha em `galeria.json`
 (`src`, `label`, `w`, `h`). Ao trocar a imagem de uma figura, a altura é mantida e a proporção se ajusta à nova imagem.
 
-As notas do apresentador da apresentação incluída vêm do roteiro da palestra (fala, sobre e indicadores de cada tópico).
+As notas do apresentador aceitam formatação (negrito, itálico, lista numerada, tópicos e subtópicos com Tab/Shift+Tab)
+e ficam guardadas como HTML simples. As notas da apresentação incluída vêm do roteiro da palestra (fala, sobre e indicadores de cada tópico).
 Os slides 24 a 29 trazem o minicurso "IA na prática docente" (landing pages de revisão e atividades mobile)
 e os slides 30 a 34, boas práticas com crianças com TDAH e autismo.
 
