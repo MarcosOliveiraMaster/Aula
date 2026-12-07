@@ -43,6 +43,7 @@ import {
   slideRoot,
 } from "./editing";
 import { blankSlideHtml, exportHtml, exportJson } from "./files";
+import { ImagePicker, type GalleryImage } from "./Gallery";
 import { navigate } from "./router";
 import { SlideView } from "./SlideView";
 import { deckChannel, getDeck, loadDeck, saveDeck, uid, type Deck } from "./store";
@@ -61,6 +62,7 @@ export default function Editor({ id, start }: { id: string; start: number }) {
   const [tick, setTick] = useState(0); // força atualizar a barra de ferramentas
   const [status, setStatus] = useState<"saved" | "dirty" | "saving">("saved");
   const [canvasW, setCanvasW] = useState(900);
+  const [picker, setPicker] = useState<null | "add" | "swap" | "media">(null);
 
   const deckRef = useRef<Deck | null>(null);
   const curRef = useRef(cur);
@@ -69,7 +71,6 @@ export default function Editor({ id, start }: { id: string; start: number }) {
   const areaRef = useRef<HTMLDivElement>(null);
   const saveTimer = useRef<number>(0);
   const commitTimer = useRef<number>(0);
-  const fileInput = useRef<HTMLInputElement>(null);
   const selRef = useRef<Sel | null>(null);
   selRef.current = sel;
   curRef.current = cur;
@@ -329,23 +330,68 @@ export default function Editor({ id, start }: { id: string; start: number }) {
     commitSoon();
   };
 
-  const addImage = (file: File) => {
-    const root = rootRef.current;
-    if (!root || !deck) return;
+  const readFile = (file: File, then: (url: string) => void) => {
     const reader = new FileReader();
-    reader.onload = () => {
-      const img = newImage(reader.result as string, Math.round(deck.width * 0.3), Math.round(deck.height * 0.2), Math.round(deck.width * 0.3));
-      slideRoot(root).appendChild(img);
-      img.onload = () => {
-        select({ kind: "fig", el: img });
-        commitSoon();
-      };
-    };
+    reader.onload = () => then(reader.result as string);
     reader.readAsDataURL(file);
   };
 
+  /** Põe uma imagem nova no slide; w/h (se conhecidos) definem a proporção. */
+  const addImage = (src: string, w?: number, h?: number) => {
+    const root = rootRef.current;
+    if (!root || !deck) return;
+    // Figuras em pé (personagens) entram pela altura; as demais pela largura.
+    const width = w && h && h > w ? Math.round((deck.height * 0.6 * w) / h) : Math.round(deck.width * 0.3);
+    const img = newImage(src, Math.round(deck.width * 0.35), Math.round(deck.height * 0.2), width);
+    slideRoot(root).appendChild(img);
+    img.onload = () => {
+      select({ kind: "fig", el: img });
+      commitSoon();
+    };
+  };
+
+  /** Troca a imagem de uma figura, mantendo a altura e ajustando a proporção à nova imagem. */
+  const swapFigure = (fig: HTMLElement, src: string) => {
+    const img = (fig.tagName === "IMG" ? fig : fig.querySelector("img")) as HTMLImageElement | null;
+    if (!img) return;
+    const probe = new Image();
+    probe.onload = () =>
+      act(() => {
+        img.setAttribute("src", src);
+        const ar = probe.naturalWidth / probe.naturalHeight;
+        if (!ar || !isFinite(ar)) return;
+        if (fig !== img && fig.style.aspectRatio) {
+          const h = fig.getBoundingClientRect().height / viewScale;
+          fig.style.aspectRatio = `${+ar.toFixed(3)} / 1`;
+          fig.style.width = `${+(h * ar).toFixed(2)}px`;
+          delete fig.dataset.w0; // a escala passa a partir do novo tamanho
+          delete fig.dataset.h0;
+          delete fig.dataset.scale;
+        } else if (img.style.height && img.style.height !== "auto") {
+          img.style.height = "auto";
+        }
+      });
+    probe.src = src;
+  };
+
+  const pick = (g: GalleryImage) => {
+    const mode = picker;
+    setPicker(null);
+    const s = selRef.current;
+    if (mode === "add") addImage(g.src, g.w, g.h);
+    else if (mode === "swap" && s?.kind === "fig") swapFigure(s.el, g.src);
+    else if (mode === "media" && s?.kind === "media") act(() => setMedia(s.el, "image", g.src));
+  };
+  const pickFile = (file: File) => {
+    const mode = picker;
+    setPicker(null);
+    const s = selRef.current;
+    if (mode === "add") readFile(file, (u) => addImage(u));
+    else if (mode === "swap" && s?.kind === "fig") readFile(file, (u) => swapFigure(s.el, u));
+    else if (mode === "media") mediaFile(file);
+  };
+
   // ---------------------------------------------------------------- mídia nos mockups
-  const mediaInput = useRef<HTMLInputElement>(null);
   const mediaFile = (file: File) => {
     const s = selRef.current;
     if (!s || s.kind !== "media") return;
@@ -367,7 +413,6 @@ export default function Editor({ id, start }: { id: string; start: number }) {
     else if (/\.(mp4|webm|ogg|mov)(\?|#|$)/i.test(url)) act(() => setMedia(s.el, "video", url));
     else act(() => setMedia(s.el, "image", url));
   };
-  const swapImage = useRef<HTMLInputElement>(null);
 
   const removeSel = () => {
     const s = selRef.current;
@@ -503,6 +548,15 @@ export default function Editor({ id, start }: { id: string; start: number }) {
 
   return (
     <div className="pl-editor">
+      {picker && (
+        <ImagePicker
+          title={picker === "add" ? "Pôr imagem no slide" : picker === "swap" ? "Trocar a imagem" : "Imagem ou vídeo na tela do mockup"}
+          accept={picker === "media" ? "image/*,video/*" : "image/*"}
+          onPick={pick}
+          onFile={pickFile}
+          onClose={() => setPicker(null)}
+        />
+      )}
       <header className="pl-top">
         <button className="pl-icon" title="Voltar à biblioteca" onClick={async () => { await flush(); navigate("#/"); }}>
           <ArrowLeft size={18} />
@@ -557,18 +611,7 @@ export default function Editor({ id, start }: { id: string; start: number }) {
             </div>
             <div className="pl-group">
               <button className="pl-btn" onClick={addText}><Type size={16} /> Texto</button>
-              <button className="pl-btn" onClick={() => fileInput.current?.click()}><ImagePlus size={16} /> Imagem</button>
-              <input
-                ref={fileInput}
-                type="file"
-                accept="image/*"
-                hidden
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) addImage(f);
-                  e.target.value = "";
-                }}
-              />
+              <button className="pl-btn" onClick={() => setPicker("add")} title="Pôr uma imagem no slide (sugestões ou do computador)"><ImagePlus size={16} /> Imagem</button>
             </div>
 
             {sel?.kind === "fig" && (
@@ -587,23 +630,8 @@ export default function Editor({ id, start }: { id: string; start: number }) {
                 <span className="pl-val">{Math.round(figScale * 100)}%</span>
                 <button className="pl-icon" title="Tamanho e posição originais" onClick={() => act(() => resetFigure(sel.el, viewScale))}><RotateCcw size={16} /></button>
                 {sel.el.querySelector("img") || sel.el.tagName === "IMG" ? (
-                  <button className="pl-icon" title="Trocar a imagem" onClick={() => swapImage.current?.click()}><ImagePlus size={16} /></button>
+                  <button className="pl-icon" title="Trocar a imagem" onClick={() => setPicker("swap")}><ImagePlus size={16} /></button>
                 ) : null}
-                <input
-                  ref={swapImage}
-                  type="file"
-                  accept="image/*"
-                  hidden
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = "";
-                    if (!f) return;
-                    const img = (sel.el.tagName === "IMG" ? sel.el : sel.el.querySelector("img")) as HTMLImageElement | null;
-                    const r = new FileReader();
-                    r.onload = () => img && act(() => img.setAttribute("src", r.result as string));
-                    r.readAsDataURL(f);
-                  }}
-                />
                 <button className="pl-icon danger" title="Remover figura" onClick={removeSel}><Trash2 size={16} /></button>
               </div>
             )}
@@ -614,23 +642,12 @@ export default function Editor({ id, start }: { id: string; start: number }) {
               return (
                 <div className="pl-group sel">
                   <span className="pl-label">Tela do mockup</span>
-                  <button className="pl-btn" onClick={() => mediaInput.current?.click()} title="Escolher imagem ou vídeo do computador">
+                  <button className="pl-btn" onClick={() => setPicker("media")} title="Escolher uma imagem sugerida, ou imagem/vídeo do computador">
                     <ImagePlus size={16} /> Imagem ou vídeo
                   </button>
                   <button className="pl-btn" onClick={mediaLink} title="Usar um link (YouTube, Vimeo, .mp4 ou imagem)">
                     <Link2 size={16} /> Link
                   </button>
-                  <input
-                    ref={mediaInput}
-                    type="file"
-                    accept="image/*,video/*"
-                    hidden
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = "";
-                      if (f) mediaFile(f);
-                    }}
-                  />
                   {m && m.tagName !== "IFRAME" && (
                     <button
                       className={"pl-icon" + (m.style.objectFit === "contain" ? " on" : "")}
