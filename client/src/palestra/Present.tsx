@@ -1,8 +1,8 @@
 import { ChevronLeft, ChevronRight, ExternalLink, Maximize, Pause, Pencil, Play, RotateCcw, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { navigate } from "./router";
 import { SlideView } from "./SlideView";
-import { deckChannel, loadDeck, saveDeck, type Deck } from "./store";
+import { deckChannel, loadDeck, saveDeck, slideTitle, type Deck } from "./store";
 
 type Msg = { type: "goto"; n: number } | { type: "deck-saved"; from: string } | { type: "hello" };
 
@@ -70,8 +70,21 @@ function toggleFullscreen() {
   else document.documentElement.requestFullscreen?.().catch(() => {});
 }
 
+/** Direção do último movimento (1 avançou, -1 voltou, 0 primeira exibição). */
+function useDirection(n: number) {
+  const last = useRef(n);
+  const dir = useRef(0);
+  if (last.current !== n) {
+    dir.current = n > last.current ? 1 : -1;
+    last.current = n;
+  }
+  return dir.current;
+}
+
 // =============================================================================
 // Tela da plateia
+
+const BAR = 50; // altura da barra de progresso no topo
 
 export function Show({ id, start }: { id: string; start: number }) {
   const { deck, missing, n, go } = useShow(id, start, "show");
@@ -79,6 +92,8 @@ export function Show({ id, start }: { id: string; start: number }) {
   const [black, setBlack] = useState(false);
   const [idle, setIdle] = useState(false);
   const idleTimer = useRef(0);
+  const dir = useDirection(n);
+  const titles = useMemo(() => (deck ? deck.slides.map((s, i) => slideTitle(s.html) || `Slide ${i + 1}`) : []), [deck]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -106,22 +121,37 @@ export function Show({ id, start }: { id: string; start: number }) {
   if (missing) return <div className="pl-empty dark">Apresentação não encontrada. <a href="#/">Voltar</a></div>;
   if (!deck) return <div className="pl-empty dark">Carregando…</div>;
 
-  const scale = Math.min(w / deck.width, h / deck.height);
+  const scale = Math.min(w / deck.width, (h - BAR) / deck.height);
   const total = deck.slides.length;
+  const slide = deck.slides[n];
   return (
-    <div
-      className={"pl-show" + (idle ? " idle" : "")}
-      onMouseMove={wake}
-      onClick={(e) => {
-        if ((e.target as HTMLElement).closest(".pl-showbar")) return;
-        go(e.clientX < w / 3 ? n - 1 : n + 1);
-      }}
-    >
-      <div className="pl-showstage">
-        <SlideView deck={deck} html={deck.slides[n].html} width={deck.width * scale} />
+    <div className={"pl-show" + (idle ? " idle" : "")} onMouseMove={wake}>
+      <nav className="pl-topbar" aria-label="Slides da apresentação" style={{ height: BAR }}>
+        {deck.slides.map((s, i) => (
+          <button
+            key={s.id}
+            className={"pl-seg" + (i < n ? " done" : i === n ? " on" : "")}
+            onClick={() => go(i)}
+            aria-label={`Slide ${i + 1}: ${titles[i]}`}
+          >
+            <span className="pl-segnum">{i + 1}</span>
+            <span className="pl-segbar" />
+            <span className="pl-tip" role="tooltip">
+              <b>{i + 1}.</b> {titles[i]}
+            </span>
+          </button>
+        ))}
+      </nav>
+      <div
+        className="pl-showstage"
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest(".pl-showbar")) return;
+          go(e.clientX < w / 3 ? n - 1 : n + 1);
+        }}
+      >
+        <SlideView key={`${n}:${slide.id}`} deck={deck} html={slide.html} width={deck.width * scale} animate={dir} />
       </div>
-      {black && <div className="pl-black" />}
-      <div className="pl-progress"><div style={{ width: `${((n + 1) / total) * 100}%` }} /></div>
+      {black && <div className="pl-black" onClick={() => setBlack(false)} />}
       <div className="pl-showbar">
         <button onClick={() => go(n - 1)} title="Anterior (←)"><ChevronLeft size={20} /></button>
         <span>{pad(n + 1)} / {pad(total)}</span>
@@ -137,7 +167,7 @@ export function Show({ id, start }: { id: string; start: number }) {
 }
 
 // =============================================================================
-// Modo apresentador: slide atual, próximo, notas (editáveis) e cronômetro
+// Modo apresentador: slide atual | próximo e o seguinte | notas (editáveis)
 
 export function Presenter({ id, start }: { id: string; start: number }) {
   const { deck, setDeck, deckRef, missing, n, go } = useShow(id, start, "presenter");
@@ -148,6 +178,7 @@ export function Presenter({ id, start }: { id: string; start: number }) {
   const [noteSize, setNoteSize] = useState(() => +(localStorage.getItem("palestras:noteSize") || 20));
   const [saved, setSaved] = useState(true);
   const saveTimer = useRef(0);
+  const dir = useDirection(n);
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -192,10 +223,18 @@ export function Presenter({ id, start }: { id: string; start: number }) {
   if (!deck) return <div className="pl-empty dark">Carregando…</div>;
 
   const total = deck.slides.length;
-  const curW = Math.max(320, Math.min(w * 0.6, (h - 330) * (deck.width / deck.height)));
-  const nextW = Math.max(200, Math.min(w - curW - 90, 420));
+  const ratio = deck.width / deck.height;
+  const avail = h - 150;
+  const curW = Math.max(320, Math.min(w * 0.6, avail * ratio));
+  const nextW = Math.max(160, Math.min(w * 0.18, ((avail - 40) / 2) * ratio));
   const mm = Math.floor(elapsed / 60);
   const ss = elapsed % 60;
+  const upcoming = (k: number) =>
+    k < total ? (
+      <SlideView deck={deck} html={deck.slides[k].html} width={nextW} />
+    ) : (
+      <div className="pl-endcard" style={{ width: nextW, height: nextW / ratio }}>{k === total ? "Fim da apresentação" : ""}</div>
+    );
 
   return (
     <div className="pl-presenter">
@@ -216,42 +255,35 @@ export function Presenter({ id, start }: { id: string; start: number }) {
         <button className="pl-btn" onClick={() => navigate(`#/editar/${id}/${n + 1}`)}><Pencil size={16} /> Editar</button>
         <button className="pl-icon" onClick={() => (window.opener ? window.close() : navigate("#/"))} title="Fechar"><X size={18} /></button>
       </header>
-      <div className="pl-pgrid">
-        <section>
+      <div className="pl-pcols">
+        <section className="pl-pcur">
           <div className="pl-plabel">Agora · {n + 1} / {total}</div>
-          <SlideView deck={deck} html={deck.slides[n].html} width={curW} />
+          <SlideView key={`${n}:${deck.slides[n].id}`} deck={deck} html={deck.slides[n].html} width={curW} animate={dir} />
           <div className="pl-pnav">
             <button className="pl-btn" onClick={() => go(n - 1)} disabled={n === 0}><ChevronLeft size={18} /> Anterior</button>
             <button className="pl-btn primary" onClick={() => go(n + 1)} disabled={n === total - 1}>Próximo <ChevronRight size={18} /></button>
           </div>
         </section>
-        <section>
+        <section className="pl-pnext">
           <div className="pl-plabel">Próximo</div>
-          {n + 1 < total ? (
-            <SlideView deck={deck} html={deck.slides[n + 1].html} width={nextW} />
-          ) : (
-            <div className="pl-endcard" style={{ width: nextW, height: (nextW * deck.height) / deck.width }}>Fim da apresentação</div>
-          )}
-          <div className="pl-mini">
-            {deck.slides.map((s, i) => (
-              <button key={s.id} className={i === n ? "on" : ""} onClick={() => go(i)} title={`Ir ao slide ${i + 1}`}>{i + 1}</button>
-            ))}
-          </div>
+          {upcoming(n + 1)}
+          <div className="pl-plabel">Depois</div>
+          {upcoming(n + 2)}
         </section>
-      </div>
-      <div className="pl-pnotes">
-        <div className="pl-plabel">
-          Notas do slide {n + 1} <span className={"pl-status " + (saved ? "saved" : "dirty")}>{saved ? "salvas" : "salvando…"}</span>
-          <div className="pl-spacer" />
-          <button className="pl-icon" onClick={() => setNoteSize((s) => Math.max(12, s - 2))} title="Letra menor">A−</button>
-          <button className="pl-icon" onClick={() => setNoteSize((s) => Math.min(48, s + 2))} title="Letra maior">A+</button>
-        </div>
-        <textarea
-          style={{ fontSize: noteSize }}
-          value={deck.slides[n].notes}
-          placeholder="Sem notas neste slide. Escreva aqui: o texto é salvo automaticamente."
-          onChange={(e) => setNotes(e.target.value)}
-        />
+        <section className="pl-pnotes">
+          <div className="pl-plabel">
+            Notas · {n + 1} <span className={"pl-status " + (saved ? "saved" : "dirty")}>{saved ? "salvas" : "salvando…"}</span>
+            <div className="pl-spacer" />
+            <button className="pl-icon" onClick={() => setNoteSize((s) => Math.max(12, s - 2))} title="Letra menor">A−</button>
+            <button className="pl-icon" onClick={() => setNoteSize((s) => Math.min(48, s + 2))} title="Letra maior">A+</button>
+          </div>
+          <textarea
+            style={{ fontSize: noteSize }}
+            value={deck.slides[n].notes}
+            placeholder="Sem notas neste slide. Escreva aqui: o texto é salvo automaticamente."
+            onChange={(e) => setNotes(e.target.value)}
+          />
+        </section>
       </div>
     </div>
   );

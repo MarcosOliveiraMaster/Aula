@@ -9,19 +9,35 @@ A apresentação **Nova Palestra Master** (25 slides) já vem incluída.
 | Tela | Endereço | Para quê |
 | --- | --- | --- |
 | Biblioteca | `#/` | Lista as apresentações, importa arquivos (.html ou .json), cria, duplica, exclui e baixa. |
-| Editor | `#/editar/<id>/<slide>` | Clique num texto para editar; tamanho, negrito e cor da letra. Clique numa figura para redimensionar (cantos ou controle deslizante) e arrastar. Adiciona caixas de texto e imagens, cria/duplica/move/exclui slides e escreve as **notas do apresentador**. |
-| Apresentação | `#/apresentar/<id>/<slide>` | Tela cheia para a plateia: setas/clique avançam, `F` tela cheia, `B` tela preta, `P` abre o modo apresentador, `Esc` volta ao editor. |
-| Modo apresentador | `#/apresentador/<id>/<slide>` | Slide atual, próximo slide, cronômetro, relógio e notas — que também podem ser **adicionadas, editadas e salvas** aqui. Fica sincronizado com a tela da plateia. |
+| Editor | `#/editar/<id>/<slide>` | Clique num texto para editar; tamanho, negrito e cor da letra. Clique numa figura para redimensionar (cantos ou controle deslizante), arrastar ou trocar a imagem. Clique na tela de um mockup (celular, tela) para colocar imagem, vídeo ou link do YouTube/Vimeo. Adiciona caixas de texto e imagens, cria/duplica/move/exclui slides e escreve as **notas do apresentador**. |
+| Apresentação | `#/apresentar/<id>/<slide>` | Tela cheia para a plateia, **com as animações originais**. No topo, uma barra de progresso dividida por slide: cada parte tem um botão numerado e mostra o título ao passar o mouse. Setas/clique avançam, `F` tela cheia, `B` tela preta, `P` abre o modo apresentador, `Esc` volta ao editor. |
+| Modo apresentador | `#/apresentador/<id>/<slide>` | Três colunas: slide atual; próximo e o seguinte; notas na lateral (podem ser **adicionadas, editadas e salvas** aqui). Cronômetro e relógio. Fica sincronizado com a tela da plateia. |
 
 Tudo é salvo automaticamente no navegador (IndexedDB). Para levar a outro computador:
 
 - **Projeto (.json)**: abre de novo no sistema, com notas e versão original de cada slide.
 - **HTML**: uma página única, pronta para apresentar em qualquer navegador (setas, `F` tela cheia, `N` mostra as notas, imprime um slide por página).
 
+## Animações
+
+As animações ficam guardadas no próprio HTML de cada slide, por isso continuam valendo depois de editar
+textos ou figuras (e em slides duplicados):
+
+- `data-motion` — entrada gravada da palestra original (quadro a quadro: surgir, subir, "pop", marca-texto, barras, gráfico de rosca, linhas do mapa…);
+- `data-count` — número que conta a partir de zero;
+- `data-loop` — movimento contínuo (manchas do fundo, onda no mapa);
+- `data-fx="typing"` / `data-fx="rotate"` — texto que se digita (cada frase é um `<span data-phrase>`, editável) e dicas que giram;
+- `data-anim="fade-up"` — entrada simples, usada nas caixas de texto e imagens novas.
+
+O motor fica em `client/src/palestra/motion.ts` e também vai junto no HTML exportado.
+
+Ao mudar a apresentação incluída, aumente `version` em `BUNDLED` (`store.ts`) e no `deck.json`: o navegador
+troca a cópia salva pela nova e guarda a anterior como "cópia de segurança".
+
 ## Como a apresentação incluída foi preparada
 
 O arquivo original era um app React compilado (um slide por vez, com animações). Cada slide foi
-renderizado e copiado como HTML estático: `client/public/palestras/nova-palestra-master/deck.json`
+renderizado e copiado como HTML, com as animações gravadas quadro a quadro: `client/public/palestras/nova-palestra-master/deck.json`
 (CSS + slides) e as figuras em `img/`. A importação de arquivos `.html` no próprio site faz o mesmo
 processo no navegador: abre o arquivo, avança slide por slide e copia cada um.
 

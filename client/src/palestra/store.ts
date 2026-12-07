@@ -18,6 +18,8 @@ export type Deck = {
   slides: Slide[];
   /** Endereço do arquivo de origem, quando a apresentação vem junto com o site. */
   source?: string;
+  /** Versão do arquivo de origem (apresentações que vêm com o site). */
+  version?: number;
   createdAt: number;
   updatedAt: number;
 };
@@ -83,7 +85,9 @@ export function deleteDeck(id: string): Promise<undefined> {
 // ---------------------------------------------------------------------------
 // Apresentações que acompanham o site (pasta client/public/palestras).
 
-export const BUNDLED = [{ id: "nova-palestra-master", url: "palestras/nova-palestra-master/deck.json" }];
+// Ao subir "version", a cópia salva no navegador volta à versão do site
+// (a versão anterior fica guardada como "cópia de segurança").
+export const BUNDLED = [{ id: "nova-palestra-master", url: "palestras/nova-palestra-master/deck.json", version: 2 }];
 
 export async function fetchBundled(url: string): Promise<Deck> {
   const res = await fetch(url, { cache: "no-cache" });
@@ -92,13 +96,24 @@ export async function fetchBundled(url: string): Promise<Deck> {
   return normalizeDeck({ ...data, source: url });
 }
 
-/** Garante que as apresentações do site estejam na biblioteca (sem sobrescrever edições). */
+/** Garante que as apresentações do site estejam na biblioteca, na versão atual do site. */
 export async function ensureBundled(): Promise<void> {
   for (const b of BUNDLED) {
-    if (localStorage.getItem(`palestras:seed:${b.id}`)) continue;
+    const key = `palestras:seed:${b.id}`;
+    if (+(localStorage.getItem(key) || 0) >= b.version) continue;
     const exists = await getDeck(b.id);
-    if (!exists) await saveDeck(await fetchBundled(b.url));
-    localStorage.setItem(`palestras:seed:${b.id}`, "1");
+    if (!exists || (exists.version ?? 1) < b.version) {
+      const fresh = await fetchBundled(b.url);
+      if (exists) {
+        const changed =
+          exists.slides.length !== fresh.slides.length || exists.slides.some((s) => s.notes.trim() || s.html !== s.original);
+        if (changed) {
+          await saveDeck({ ...exists, id: uid("p-"), title: `${exists.title} (cópia de segurança)`, source: undefined });
+        }
+      }
+      await saveDeck({ ...fresh, id: b.id });
+    }
+    localStorage.setItem(key, String(b.version));
   }
 }
 
@@ -118,6 +133,7 @@ export function normalizeDeck(d: Omit<Partial<Deck>, "slides"> & { slides: Parti
     height: d.height || 720,
     css: d.css || "",
     source: d.source,
+    version: d.version,
     createdAt: d.createdAt || now,
     updatedAt: d.updatedAt || now,
     slides: d.slides.map((s) => ({
@@ -135,8 +151,8 @@ export function deckChannel(id: string): BroadcastChannel {
 
 /** Texto simples de um slide (para buscas e títulos de miniaturas). */
 export function slideTitle(html: string): string {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  const h = doc.querySelector("h1, h2, h3, .kick, p");
+  const doc = new DOMParser().parseFromString(html.replace(/<br\s*\/?>/gi, " "), "text/html");
+  const h = ["h1", "h2", "h3", ".kick", "p"].map((q) => doc.querySelector(q)).find((e) => e?.textContent?.trim());
   return (h?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
 }
 

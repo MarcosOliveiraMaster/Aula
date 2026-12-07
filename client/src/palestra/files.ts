@@ -1,5 +1,6 @@
 // Ler (importar) e gravar (exportar) apresentações.
-import { normalizeDeck, uid, type Deck, type Slide } from "./store";
+import { playSlide } from "./motion";
+import { normalizeDeck, slideTitle, uid, type Deck, type Slide } from "./store";
 
 // ---------------------------------------------------------------------------
 // Utilidades
@@ -90,32 +91,49 @@ export async function exportHtml(deck: Deck) {
         `<div class="pp-s" data-n="${i + 1}"${i ? " hidden" : ""}>${s.html}<aside class="pp-notes">${esc(s.notes)}</aside></div>`,
     )
     .join("\n");
+  const titles = full.slides.map((s, i) => slideTitle(s.html) || `Slide ${i + 1}`);
+  const segs = titles
+    .map((t, i) => `<button class="pp-seg" data-i="${i}"><span class="pp-num">${i + 1}</span><span class="pp-sb"></span><span class="pp-tip"><b>${i + 1}.</b> ${esc(t)}</span></button>`)
+    .join("");
+  const BAR = 50;
   const html = `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(deck.title)}</title>
 <style>${full.css}</style>
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#111}
-#pp-stage{position:fixed;left:50%;top:50%;width:${W}px;height:${H}px;transform-origin:center;overflow:hidden}
+html,body{margin:0;height:100%;overflow:hidden;background:#0e0b09}
+#pp-stage{position:fixed;left:50%;top:calc(50% + ${BAR / 2}px);width:${W}px;height:${H}px;transform-origin:center;overflow:hidden}
 .pp-s{position:absolute;inset:0;width:${W}px;height:${H}px;overflow:hidden}
 .pp-s[hidden]{display:none}
 .pp-notes{display:none}
-#pp-bar{position:fixed;left:0;bottom:0;height:4px;background:#ff6a00;transition:width .2s;z-index:9}
-#pp-count{position:fixed;right:18px;bottom:12px;font:600 12px system-ui,sans-serif;letter-spacing:.1em;color:#ffffff99;z-index:9}
+#pp-top{position:fixed;left:0;right:0;top:0;height:${BAR}px;display:flex;gap:3px;padding:6px 12px 0;box-sizing:border-box;z-index:9;background:#0e0b09}
+.pp-seg{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;padding:0 0 10px;border:0;background:none;color:#ffffff66;cursor:pointer;font:600 11px system-ui,sans-serif}
+.pp-num{padding:3px 0;width:100%;max-width:30px;border-radius:6px}
+.pp-sb{width:100%;height:5px;border-radius:3px;background:#ffffff1f;position:relative;overflow:hidden}
+.pp-sb:after{content:"";position:absolute;inset:0;background:#ff6a00;transform:scaleX(0);transform-origin:left;transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.pp-seg.done .pp-sb:after,.pp-seg.on .pp-sb:after{transform:scaleX(1)}
+.pp-seg.done{color:#ffffffaa}.pp-seg.on{color:#fff}.pp-seg.on .pp-num{background:#ff6a00}
+.pp-seg:hover .pp-num{background:#ffffff26;color:#fff}
+.pp-tip{position:absolute;top:calc(100% - 4px);left:50%;transform:translateX(-50%);width:max-content;max-width:280px;padding:8px 11px;border-radius:10px;background:#fff;color:#241b14;font:500 13px/1.35 system-ui,sans-serif;text-align:left;box-shadow:0 10px 30px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .15s}
+.pp-seg:first-child .pp-tip{left:0;transform:none}.pp-seg:last-child .pp-tip{left:auto;right:0;transform:none}
+.pp-seg:hover .pp-tip{opacity:1}
 #pp-note{position:fixed;left:16px;right:16px;bottom:24px;max-height:40vh;overflow:auto;padding:14px 18px;border-radius:14px;background:rgba(0,0,0,.82);color:#fff;font:16px/1.5 system-ui,sans-serif;white-space:pre-wrap;z-index:10;display:none}
 body.pp-shownotes #pp-note{display:block}
-@media print{@page{size:${W}px ${H}px;margin:0}html,body{height:auto;overflow:visible;background:#fff}#pp-stage{position:static;transform:none!important}.pp-s,.pp-s[hidden]{display:block;position:relative;break-after:page}#pp-bar,#pp-count,#pp-note{display:none!important}}
+@media print{@page{size:${W}px ${H}px;margin:0}html,body{height:auto;overflow:visible;background:#fff}#pp-stage{position:static;transform:none!important}.pp-s,.pp-s[hidden]{display:block;position:relative;break-after:page}#pp-top,#pp-note{display:none!important}}
 </style></head>
-<body><div id="pp-stage">
+<body><nav id="pp-top">${segs}</nav><div id="pp-stage">
 ${slides}
-</div><div id="pp-bar"></div><div id="pp-count"></div><div id="pp-note"></div>
+</div><div id="pp-note"></div>
 <script>
+var playSlide=(${playSlide.toString()});
 (function(){
-var S=[].slice.call(document.querySelectorAll('.pp-s')),i=0,st=document.getElementById('pp-stage');
-function fit(){var k=Math.min(innerWidth/${W},innerHeight/${H});st.style.transform='translate(-50%,-50%) scale('+k+')';}
-function go(n){i=Math.max(0,Math.min(S.length-1,n));S.forEach(function(e,k){e.hidden=k!==i});
-document.getElementById('pp-bar').style.width=((i+1)/S.length*100)+'%';
-document.getElementById('pp-count').textContent=(i+1<10?'0':'')+(i+1)+' / '+(S.length<10?'0':'')+S.length;
+var S=[].slice.call(document.querySelectorAll('.pp-s')),B=[].slice.call(document.querySelectorAll('.pp-seg')),i=-1,stop=null,st=document.getElementById('pp-stage');
+function fit(){var k=Math.min(innerWidth/${W},(innerHeight-${BAR})/${H});st.style.transform='translate(-50%,-50%) scale('+k+')';}
+function go(n){n=Math.max(0,Math.min(S.length-1,n));if(n===i)return;var dir=i<0?0:(n>i?1:-1);i=n;
+if(stop){stop();stop=null;}
+S.forEach(function(e,k){e.hidden=k!==i});
+B.forEach(function(b,k){b.className='pp-seg'+(k<i?' done':k===i?' on':'')});
+try{stop=playSlide(S[i],dir);}catch(err){}
 var nt=S[i].querySelector('.pp-notes');document.getElementById('pp-note').textContent=nt?nt.textContent:'';
 history.replaceState(null,'','#'+(i+1));}
 addEventListener('resize',fit);
@@ -125,7 +143,9 @@ else if(k==='ArrowLeft'||k==='PageUp'||k==='Backspace'){go(i-1);e.preventDefault
 else if(k==='Home')go(0);else if(k==='End')go(S.length-1);
 else if(k==='f'||k==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();}
 else if(k==='n'||k==='N'){document.body.classList.toggle('pp-shownotes');}});
-addEventListener('click',function(e){if(e.target.closest&&e.target.closest('#pp-note'))return;go(e.clientX<innerWidth/3?i-1:i+1);});
+addEventListener('click',function(e){var t=e.target;if(t.closest&&t.closest('#pp-note'))return;
+var b=t.closest&&t.closest('.pp-seg');if(b){go(+b.getAttribute('data-i'));return;}
+go(e.clientX<innerWidth/3?i-1:i+1);});
 fit();go((parseInt(location.hash.slice(1))||1)-1);
 })();
 </script>
