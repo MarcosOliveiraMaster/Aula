@@ -87,7 +87,7 @@ export function deleteDeck(id: string): Promise<undefined> {
 
 // Ao subir "version", a cópia salva no navegador volta à versão do site
 // (a versão anterior fica guardada como "cópia de segurança").
-export const BUNDLED = [{ id: "nova-palestra-master", url: "palestras/nova-palestra-master/deck.json", version: 4 }];
+export const BUNDLED = [{ id: "nova-palestra-master", url: "palestras/nova-palestra-master/deck.json", version: 5 }];
 
 export async function fetchBundled(url: string): Promise<Deck> {
   const res = await fetch(url, { cache: "no-cache" });

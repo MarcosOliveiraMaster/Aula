@@ -173,7 +173,6 @@ export default function Library() {
         </div>
       )}
 
-      <p className="pl-muted pl-foot"><a href="./estudos/">Áreas de estudo (conteúdo anterior do site) ➜</a></p>
     </div>
   );
 }
