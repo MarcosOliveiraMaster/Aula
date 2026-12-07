@@ -34,6 +34,15 @@ O motor fica em `client/src/palestra/motion.ts` e também vai junto no HTML expo
 Ao mudar a apresentação incluída, aumente `version` em `BUNDLED` (`store.ts`) e no `deck.json`: o navegador
 troca a cópia salva pela nova e guarda a anterior como "cópia de segurança".
 
+## Galeria de imagens sugeridas
+
+Os botões **Imagem**, **Trocar a imagem** e **Imagem ou vídeo** (tela do mockup) abrem uma galeria com as
+imagens de `client/public/palestras/galeria/` (personagens sem fundo), além da opção de escolher do computador.
+Para incluir outra sugestão, coloque o arquivo na pasta e acrescente uma linha em `galeria.json`
+(`src`, `label`, `w`, `h`). Ao trocar a imagem de uma figura, a altura é mantida e a proporção se ajusta à nova imagem.
+
+As notas do apresentador da apresentação incluída vêm do roteiro da palestra (fala, sobre e indicadores de cada tópico).
+
 ## Como a apresentação incluída foi preparada
 
 O arquivo original era um app React compilado (um slide por vez, com animações). Cada slide foi

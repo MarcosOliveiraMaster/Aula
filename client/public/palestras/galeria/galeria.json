@@ -1,0 +1,101 @@
+{
+ "title": "Personagens Master (sem fundo)",
+ "images": [
+  {
+   "src": "palestras/galeria/dupla-em-pe.webp",
+   "label": "Dupla em pé",
+   "w": 568,
+   "h": 594
+  },
+  {
+   "src": "palestras/galeria/ele-celular-apontando.webp",
+   "label": "Ele com celular, apontando",
+   "w": 562,
+   "h": 622
+  },
+  {
+   "src": "palestras/galeria/ela-celular-piscando.webp",
+   "label": "Ela com celular, piscando",
+   "w": 504,
+   "h": 622
+  },
+  {
+   "src": "palestras/galeria/dupla-tablet.webp",
+   "label": "Dupla olhando o tablet",
+   "w": 598,
+   "h": 602
+  },
+  {
+   "src": "palestras/galeria/dupla-apontando-celular.webp",
+   "label": "Dupla apontando o celular",
+   "w": 542,
+   "h": 600
+  },
+  {
+   "src": "palestras/galeria/dupla-comemorando.webp",
+   "label": "Dupla comemorando",
+   "w": 570,
+   "h": 586
+  },
+  {
+   "src": "palestras/galeria/dupla-bracos-cruzados.webp",
+   "label": "Dupla de braços cruzados",
+   "w": 484,
+   "h": 592
+  },
+  {
+   "src": "palestras/galeria/dupla-sentados.webp",
+   "label": "Dupla sentada",
+   "w": 480,
+   "h": 568
+  },
+  {
+   "src": "palestras/galeria/ele-apresentando.webp",
+   "label": "Ele apresentando",
+   "w": 450,
+   "h": 618
+  },
+  {
+   "src": "palestras/galeria/ele-joinha.webp",
+   "label": "Ele fazendo joinha",
+   "w": 314,
+   "h": 616
+  },
+  {
+   "src": "palestras/galeria/ela-maos-na-cintura.webp",
+   "label": "Ela com as mãos na cintura",
+   "w": 334,
+   "h": 624
+  },
+  {
+   "src": "palestras/galeria/ela-dancando.webp",
+   "label": "Ela dançando",
+   "w": 422,
+   "h": 612
+  },
+  {
+   "src": "palestras/galeria/ela-celular-apontando.webp",
+   "label": "Ela com celular, apontando",
+   "w": 522,
+   "h": 616
+  },
+  {
+   "src": "palestras/galeria/ele-celular-joinha.webp",
+   "label": "Ele com celular e joinha",
+   "w": 540,
+   "h": 622
+  },
+  {
+   "src": "palestras/galeria/dupla-selfie.webp",
+   "label": "Dupla tirando selfie",
+   "w": 548,
+   "h": 598
+  },
+  {
+   "src": "palestras/galeria/dupla-piscando.webp",
+   "label": "Dupla piscando",
+   "w": 512,
+   "h": 598
+  }
+ ]
+}
