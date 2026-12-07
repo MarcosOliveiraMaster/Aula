@@ -87,7 +87,7 @@ export function deleteDeck(id: string): Promise<undefined> {
 
 // Ao subir "version", a cópia salva no navegador volta à versão do site
 // (a versão anterior fica guardada como "cópia de segurança").
-export const BUNDLED = [{ id: "nova-palestra-master", url: "palestras/nova-palestra-master/deck.json", version: 3 }];
+export const BUNDLED = [{ id: "nova-palestra-master", url: "palestras/nova-palestra-master/deck.json", version: 4 }];
 
 export async function fetchBundled(url: string): Promise<Deck> {
   const res = await fetch(url, { cache: "no-cache" });
@@ -105,8 +105,12 @@ export async function ensureBundled(): Promise<void> {
     if (!exists || (exists.version ?? 1) < b.version) {
       const fresh = await fetchBundled(b.url);
       if (exists) {
-        const changed =
-          exists.slides.length !== fresh.slides.length || exists.slides.some((s) => s.notes.trim() || s.html !== s.original);
+        // Só guarda cópia se você mudou algo: texto/figura de um slide, notas, ou slides criados por você.
+        const byId = new Map(fresh.slides.map((s) => [s.id, s]));
+        const changed = exists.slides.some((s) => {
+          const f = byId.get(s.id);
+          return !f || s.html !== s.original || s.notes.trim() !== f.notes.trim();
+        });
         if (changed) {
           await saveDeck({ ...exists, id: uid("p-"), title: `${exists.title} (cópia de segurança)`, source: undefined });
         }
