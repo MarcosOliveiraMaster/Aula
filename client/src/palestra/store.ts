@@ -115,6 +115,16 @@ export async function ensureBundled(): Promise<void> {
     }
     localStorage.setItem(key, String(b.version));
   }
+  await removeOldBackups();
+}
+
+/** Apaga (uma vez por navegador) as cópias de segurança deixadas pelas atualizações anteriores. */
+async function removeOldBackups() {
+  const key = "palestras:limpeza-copias";
+  if (localStorage.getItem(key)) return;
+  const all = await listDecks();
+  for (const d of all) if (/\(cópia de segurança\)$/.test(d.title)) await deleteDeck(d.id);
+  localStorage.setItem(key, "1");
 }
 
 // ---------------------------------------------------------------------------

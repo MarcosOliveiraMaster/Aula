@@ -58,7 +58,7 @@ code { font: 13px ui-monospace, monospace; background: #f1e9e1; padding: 1px 5px
 .pl-help { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 22px 26px; }
 .pl-help h2 { margin: 0 0 10px; font: 700 20px "Poppins", "Inter", sans-serif; }
 .pl-help ol { margin: 0; padding-left: 20px; display: grid; gap: 8px; line-height: 1.55; }
-.pl-help a { color: var(--accent-ink); font-weight: 600; }
+.pl-help a, .pl-foot a { color: var(--accent-ink); font-weight: 600; }
 .pl-modal { position: fixed; inset: 0; z-index: 50; background: rgba(20, 14, 9, .55); display: grid; place-items: center; }
 .pl-modalcard { background: #fff; border-radius: 18px; padding: 22px; width: min(440px, 92vw); display: grid; gap: 10px; }
 .pl-modalcard p { margin: 0; color: var(--muted); font-size: 14px; }

@@ -173,17 +173,7 @@ export default function Library() {
         </div>
       )}
 
-      <section className="pl-help">
-        <h2>Como funciona</h2>
-        <ol>
-          <li><b>Ler:</b> importe uma apresentação em <code>.html</code> (o sistema lê cada slide) ou um projeto <code>.json</code> salvo por aqui.</li>
-          <li><b>Editar:</b> clique em qualquer texto para escrever. Clique numa figura e arraste os cantos (ou use o controle de tamanho) para aumentar ou diminuir; arraste a figura para mudar de lugar. Também dá para adicionar caixas de texto e imagens.</li>
-          <li><b>Notas:</b> escreva o que vai falar em cada slide. As notas aparecem no modo apresentador, onde também podem ser editadas.</li>
-          <li><b>Salvar:</b> tudo é salvo automaticamente neste navegador. Para levar para outro computador, baixe o <b>Projeto (.json)</b> ou a página <b>HTML</b> pronta para apresentar.</li>
-          <li><b>Apresentar:</b> use as setas do teclado ou clique; <kbd>F</kbd> tela cheia, <kbd>B</kbd> tela preta, <kbd>P</kbd> abre o modo apresentador (próximo slide, notas e cronômetro, sincronizados com a tela da plateia).</li>
-        </ol>
-        <p className="pl-muted"><a href="./estudos/">Áreas de estudo (conteúdo anterior do site) ➜</a></p>
-      </section>
+      <p className="pl-muted pl-foot"><a href="./estudos/">Áreas de estudo (conteúdo anterior do site) ➜</a></p>
     </div>
   );
 }
