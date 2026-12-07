@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, ExternalLink, Maximize, PanelBottom, PanelRight, Pause, Pencil, Play, RotateCcw, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { navigate } from "./router";
+import { useNotesLayout } from "./notesLayout";
 import { SlideView } from "./SlideView";
 import { deckChannel, loadDeck, saveDeck, slideTitle, type Deck } from "./store";
 
@@ -82,9 +83,34 @@ function useDirection(n: number) {
 }
 
 // =============================================================================
-// Tela da plateia
+// Barra de slides (só no modo apresentador): cresce com o avanço, cada parte é um botão com o título
 
-const BAR = 50; // altura da barra de progresso no topo
+const BAR = 50; // altura da barra de slides
+
+function SlideBar({ deck, n, go }: { deck: Deck; n: number; go: (i: number) => void }) {
+  const titles = useMemo(() => deck.slides.map((s, i) => slideTitle(s.html) || `Slide ${i + 1}`), [deck]);
+  return (
+    <nav className="pl-topbar" aria-label="Slides da apresentação" style={{ height: BAR }}>
+      {deck.slides.map((s, i) => (
+        <button
+          key={s.id}
+          className={"pl-seg" + (i < n ? " done" : i === n ? " on" : "")}
+          onClick={() => go(i)}
+          aria-label={`Slide ${i + 1}: ${titles[i]}`}
+        >
+          <span className="pl-segnum">{i + 1}</span>
+          <span className="pl-segbar" />
+          <span className="pl-tip" role="tooltip">
+            <b>{i + 1}.</b> {titles[i]}
+          </span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+// =============================================================================
+// Tela da plateia (sem barra: só o slide)
 
 export function Show({ id, start }: { id: string; start: number }) {
   const { deck, missing, n, go } = useShow(id, start, "show");
@@ -93,7 +119,6 @@ export function Show({ id, start }: { id: string; start: number }) {
   const [idle, setIdle] = useState(false);
   const idleTimer = useRef(0);
   const dir = useDirection(n);
-  const titles = useMemo(() => (deck ? deck.slides.map((s, i) => slideTitle(s.html) || `Slide ${i + 1}`) : []), [deck]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -121,27 +146,11 @@ export function Show({ id, start }: { id: string; start: number }) {
   if (missing) return <div className="pl-empty dark">Apresentação não encontrada. <a href="#/">Voltar</a></div>;
   if (!deck) return <div className="pl-empty dark">Carregando…</div>;
 
-  const scale = Math.min(w / deck.width, (h - BAR) / deck.height);
+  const scale = Math.min(w / deck.width, h / deck.height);
   const total = deck.slides.length;
   const slide = deck.slides[n];
   return (
     <div className={"pl-show" + (idle ? " idle" : "")} onMouseMove={wake}>
-      <nav className="pl-topbar" aria-label="Slides da apresentação" style={{ height: BAR }}>
-        {deck.slides.map((s, i) => (
-          <button
-            key={s.id}
-            className={"pl-seg" + (i < n ? " done" : i === n ? " on" : "")}
-            onClick={() => go(i)}
-            aria-label={`Slide ${i + 1}: ${titles[i]}`}
-          >
-            <span className="pl-segnum">{i + 1}</span>
-            <span className="pl-segbar" />
-            <span className="pl-tip" role="tooltip">
-              <b>{i + 1}.</b> {titles[i]}
-            </span>
-          </button>
-        ))}
-      </nav>
       <div
         className="pl-showstage"
         onClick={(e) => {
@@ -179,40 +188,12 @@ export function Presenter({ id, start }: { id: string; start: number }) {
   const [saved, setSaved] = useState(true);
   const saveTimer = useRef(0);
   const dir = useDirection(n);
-  // Posição das notas (lateral direita ou embaixo) e o tamanho escolhido em cada caso.
-  const [notesPos, setNotesPos] = useState<"right" | "bottom">(() =>
-    localStorage.getItem("palestras:notesPos") === "bottom" ? "bottom" : "right",
-  );
-  const [notesW, setNotesW] = useState(() => +(localStorage.getItem("palestras:notesW") || 0) || Math.round(innerWidth * 0.24));
-  const [notesH, setNotesH] = useState(() => +(localStorage.getItem("palestras:notesH") || 0) || Math.round(innerHeight * 0.3));
-  useEffect(() => {
-    localStorage.setItem("palestras:notesPos", notesPos);
-    localStorage.setItem("palestras:notesW", String(notesW));
-    localStorage.setItem("palestras:notesH", String(notesH));
-  }, [notesPos, notesW, notesH]);
-
-  /** Arrastar a barra entre slides e notas muda a largura (lateral) ou a altura (embaixo). */
-  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const bar = e.currentTarget;
-    bar.setPointerCapture(e.pointerId);
-    const x0 = e.clientX;
-    const y0 = e.clientY;
-    const w0 = notesW;
-    const h0 = notesH;
-    const move = (ev: PointerEvent) => {
-      if (notesPos === "right") setNotesW(Math.round(Math.max(220, Math.min(innerWidth * 0.75, w0 - (ev.clientX - x0)))));
-      else setNotesH(Math.round(Math.max(90, Math.min(innerHeight * 0.75, h0 - (ev.clientY - y0)))));
-    };
-    const up = () => {
-      bar.removeEventListener("pointermove", move);
-      bar.removeEventListener("pointerup", up);
-      bar.classList.remove("on");
-    };
-    bar.classList.add("on");
-    bar.addEventListener("pointermove", move);
-    bar.addEventListener("pointerup", up);
-  };
+  // Notas na lateral direita ou embaixo, com largura/altura ajustável.
+  const notes = useNotesLayout("apresentador", {
+    pos: localStorage.getItem("palestras:notesPos") === "bottom" ? "bottom" : "right",
+    w: +(localStorage.getItem("palestras:notesW") || 0) || Math.round(innerWidth * 0.24),
+    h: +(localStorage.getItem("palestras:notesH") || 0) || Math.round(innerHeight * 0.3),
+  });
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -259,11 +240,9 @@ export function Presenter({ id, start }: { id: string; start: number }) {
   const total = deck.slides.length;
   const ratio = deck.width / deck.height;
   // Espaço que sobra para os slides, descontando as notas.
-  const side = notesPos === "right";
-  const nW = Math.max(220, Math.min(w * 0.75, notesW));
-  const nH = Math.max(90, Math.min(h * 0.75, notesH));
-  const areaW = w - 44 - (side ? nW + 36 : 0);
-  const avail = h - 150 - (side ? 0 : nH + 26);
+  const side = notes.side;
+  const areaW = w - 44 - (side ? notes.width + 36 : 0);
+  const avail = h - 150 - BAR - (side ? 0 : notes.height + 26);
   const nextW = Math.max(110, Math.min(areaW * 0.24, ((avail - 90) / 3) * ratio));
   const curW = Math.max(240, Math.min(areaW - 22 - nextW, avail * ratio));
   const mm = Math.floor(elapsed / 60);
@@ -294,7 +273,8 @@ export function Presenter({ id, start }: { id: string; start: number }) {
         <button className="pl-btn" onClick={() => navigate(`#/editar/${id}/${n + 1}`)}><Pencil size={16} /> Editar</button>
         <button className="pl-icon" onClick={() => (window.opener ? window.close() : navigate("#/"))} title="Fechar"><X size={18} /></button>
       </header>
-      <div className={"pl-pcols " + notesPos}>
+      <SlideBar deck={deck} n={n} go={go} />
+      <div className={"pl-pcols " + notes.pos}>
         <div className="pl-pslides">
         <section className="pl-pcur">
           <div className="pl-plabel">Agora · {n + 1} / {total}</div>
@@ -315,11 +295,11 @@ export function Presenter({ id, start }: { id: string; start: number }) {
         </div>
         <div
           className="pl-resize"
-          onPointerDown={startResize}
-          onDoubleClick={() => (side ? setNotesW(Math.round(w * 0.24)) : setNotesH(Math.round(h * 0.3)))}
-          title={side ? "Arraste para mudar a largura das notas (duplo clique: tamanho padrão)" : "Arraste para mudar a altura das notas (duplo clique: tamanho padrão)"}
+          onPointerDown={notes.startResize}
+          onDoubleClick={notes.reset}
+          title={notes.barTitle}
         />
-        <section className="pl-pnotes" style={side ? { width: nW } : { height: nH }}>
+        <section className="pl-pnotes" style={notes.style}>
           <div className="pl-plabel">
             Notas · {n + 1} <span className={"pl-status " + (saved ? "saved" : "dirty")}>{saved ? "salvas" : "salvando…"}</span>
             <div className="pl-spacer" />
@@ -327,7 +307,7 @@ export function Presenter({ id, start }: { id: string; start: number }) {
             <button className="pl-icon" onClick={() => setNoteSize((s) => Math.min(48, s + 2))} title="Letra maior">A+</button>
             <button
               className="pl-icon"
-              onClick={() => setNotesPos(side ? "bottom" : "right")}
+              onClick={notes.toggle}
               title={side ? "Levar as notas para baixo" : "Levar as notas para a lateral direita"}
             >
               {side ? <PanelBottom size={16} /> : <PanelRight size={16} />}

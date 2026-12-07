@@ -102,11 +102,12 @@ export async function exportHtml(deck: Deck) {
 <style>${full.css}</style>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#0e0b09}
-#pp-stage{position:fixed;left:50%;top:calc(50% + ${BAR / 2}px);width:${W}px;height:${H}px;transform-origin:center;overflow:hidden}
+#pp-stage{position:fixed;left:50%;top:50%;width:${W}px;height:${H}px;transform-origin:center;overflow:hidden}
 .pp-s{position:absolute;inset:0;width:${W}px;height:${H}px;overflow:hidden}
 .pp-s[hidden]{display:none}
 .pp-notes{display:none}
-#pp-top{position:fixed;left:0;right:0;top:0;height:${BAR}px;display:flex;gap:3px;padding:6px 12px 0;box-sizing:border-box;z-index:9;background:#0e0b09}
+#pp-top{position:fixed;left:0;right:0;top:0;height:${BAR}px;display:none;gap:3px;padding:6px 12px 0;box-sizing:border-box;z-index:9;background:#0e0b09}
+body.pp-showtop #pp-top{display:flex}
 .pp-seg{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;padding:0 0 10px;border:0;background:none;color:#ffffff66;cursor:pointer;font:600 11px system-ui,sans-serif}
 .pp-num{padding:3px 0;width:100%;max-width:30px;border-radius:6px}
 .pp-sb{width:100%;height:5px;border-radius:3px;background:#ffffff1f;position:relative;overflow:hidden}
@@ -128,7 +129,7 @@ ${slides}
 var playSlide=(${playSlide.toString()});
 (function(){
 var S=[].slice.call(document.querySelectorAll('.pp-s')),B=[].slice.call(document.querySelectorAll('.pp-seg')),i=-1,stop=null,st=document.getElementById('pp-stage');
-function fit(){var k=Math.min(innerWidth/${W},(innerHeight-${BAR})/${H});st.style.transform='translate(-50%,-50%) scale('+k+')';}
+function fit(){var b=document.body.classList.contains('pp-showtop')?${BAR}:0,k=Math.min(innerWidth/${W},(innerHeight-b)/${H});st.style.top='calc(50% + '+b/2+'px)';st.style.transform='translate(-50%,-50%) scale('+k+')';}
 function go(n){n=Math.max(0,Math.min(S.length-1,n));if(n===i)return;var dir=i<0?0:(n>i?1:-1);i=n;
 if(stop){stop();stop=null;}
 S.forEach(function(e,k){e.hidden=k!==i});
@@ -142,7 +143,8 @@ if(k==='ArrowRight'||k==='PageDown'||k===' '||k==='Enter'){go(i+1);e.preventDefa
 else if(k==='ArrowLeft'||k==='PageUp'||k==='Backspace'){go(i-1);e.preventDefault();}
 else if(k==='Home')go(0);else if(k==='End')go(S.length-1);
 else if(k==='f'||k==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();}
-else if(k==='n'||k==='N'){document.body.classList.toggle('pp-shownotes');}});
+else if(k==='n'||k==='N'){document.body.classList.toggle('pp-shownotes');}
+else if(k==='t'||k==='T'){document.body.classList.toggle('pp-showtop');fit();}});
 addEventListener('click',function(e){var t=e.target;if(t.closest&&t.closest('#pp-note'))return;
 var b=t.closest&&t.closest('.pp-seg');if(b){go(+b.getAttribute('data-i'));return;}
 go(e.clientX<innerWidth/3?i-1:i+1);});

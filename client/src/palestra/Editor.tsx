@@ -19,6 +19,8 @@ import {
   Maximize2,
   Volume2,
   VolumeX,
+  PanelBottom,
+  PanelRight,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -44,6 +46,7 @@ import {
 } from "./editing";
 import { blankSlideHtml, exportHtml, exportJson } from "./files";
 import { ImagePicker, type GalleryImage } from "./Gallery";
+import { useNotesLayout } from "./notesLayout";
 import { navigate } from "./router";
 import { SlideView } from "./SlideView";
 import { deckChannel, getDeck, loadDeck, saveDeck, uid, type Deck } from "./store";
@@ -63,6 +66,7 @@ export default function Editor({ id, start }: { id: string; start: number }) {
   const [status, setStatus] = useState<"saved" | "dirty" | "saving">("saved");
   const [canvasW, setCanvasW] = useState(900);
   const [picker, setPicker] = useState<null | "add" | "swap" | "media">(null);
+  const notes = useNotesLayout("editor", { pos: "bottom", w: 380, h: 150 });
 
   const deckRef = useRef<Deck | null>(null);
   const curRef = useRef(cur);
@@ -706,6 +710,7 @@ export default function Editor({ id, start }: { id: string; start: number }) {
             )}
           </div>
 
+          <div className={"pl-work " + notes.pos}>
           <div className="pl-area" ref={areaRef}>
             <div className="pl-canvas" ref={wrapRef} style={{ width: canvasW }}>
               <SlideView
@@ -737,8 +742,19 @@ export default function Editor({ id, start }: { id: string; start: number }) {
             </div>
           </div>
 
-          <div className="pl-notes">
-            <label htmlFor="pl-notes">Notas do apresentador · slide {cur + 1}</label>
+          <div className="pl-resize" onPointerDown={notes.startResize} onDoubleClick={notes.reset} title={notes.barTitle} />
+          <div className="pl-notes" style={notes.style}>
+            <div className="pl-noteshead">
+              <label htmlFor="pl-notes">Notas do apresentador · slide {cur + 1}</label>
+              <div className="pl-spacer" />
+              <button
+                className="pl-icon"
+                onClick={notes.toggle}
+                title={notes.side ? "Levar as notas para baixo" : "Levar as notas para a lateral direita"}
+              >
+                {notes.side ? <PanelBottom size={16} /> : <PanelRight size={16} />}
+              </button>
+            </div>
             <textarea
               id="pl-notes"
               placeholder="Escreva aqui o que você quer falar neste slide. Só você vê, no modo apresentador."
@@ -748,6 +764,7 @@ export default function Editor({ id, start }: { id: string; start: number }) {
                 update((d) => ({ ...d, slides: d.slides.map((s, i) => (i === cur ? { ...s, notes: v } : s)) }));
               }}
             />
+          </div>
           </div>
         </main>
       </div>
