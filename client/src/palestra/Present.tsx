@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, ExternalLink, Maximize, Pause, Pencil, Play, RotateCcw, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, Maximize, PanelBottom, PanelRight, Pause, Pencil, Play, RotateCcw, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { navigate } from "./router";
 import { SlideView } from "./SlideView";
@@ -179,6 +179,40 @@ export function Presenter({ id, start }: { id: string; start: number }) {
   const [saved, setSaved] = useState(true);
   const saveTimer = useRef(0);
   const dir = useDirection(n);
+  // Posição das notas (lateral direita ou embaixo) e o tamanho escolhido em cada caso.
+  const [notesPos, setNotesPos] = useState<"right" | "bottom">(() =>
+    localStorage.getItem("palestras:notesPos") === "bottom" ? "bottom" : "right",
+  );
+  const [notesW, setNotesW] = useState(() => +(localStorage.getItem("palestras:notesW") || 0) || Math.round(innerWidth * 0.24));
+  const [notesH, setNotesH] = useState(() => +(localStorage.getItem("palestras:notesH") || 0) || Math.round(innerHeight * 0.3));
+  useEffect(() => {
+    localStorage.setItem("palestras:notesPos", notesPos);
+    localStorage.setItem("palestras:notesW", String(notesW));
+    localStorage.setItem("palestras:notesH", String(notesH));
+  }, [notesPos, notesW, notesH]);
+
+  /** Arrastar a barra entre slides e notas muda a largura (lateral) ou a altura (embaixo). */
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const bar = e.currentTarget;
+    bar.setPointerCapture(e.pointerId);
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    const w0 = notesW;
+    const h0 = notesH;
+    const move = (ev: PointerEvent) => {
+      if (notesPos === "right") setNotesW(Math.round(Math.max(220, Math.min(innerWidth * 0.75, w0 - (ev.clientX - x0)))));
+      else setNotesH(Math.round(Math.max(90, Math.min(innerHeight * 0.75, h0 - (ev.clientY - y0)))));
+    };
+    const up = () => {
+      bar.removeEventListener("pointermove", move);
+      bar.removeEventListener("pointerup", up);
+      bar.classList.remove("on");
+    };
+    bar.classList.add("on");
+    bar.addEventListener("pointermove", move);
+    bar.addEventListener("pointerup", up);
+  };
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -224,9 +258,14 @@ export function Presenter({ id, start }: { id: string; start: number }) {
 
   const total = deck.slides.length;
   const ratio = deck.width / deck.height;
-  const avail = h - 150;
-  const curW = Math.max(320, Math.min(w * 0.6, avail * ratio));
-  const nextW = Math.max(160, Math.min(w * 0.18, ((avail - 40) / 2) * ratio));
+  // Espaço que sobra para os slides, descontando as notas.
+  const side = notesPos === "right";
+  const nW = Math.max(220, Math.min(w * 0.75, notesW));
+  const nH = Math.max(90, Math.min(h * 0.75, notesH));
+  const areaW = w - 44 - (side ? nW + 36 : 0);
+  const avail = h - 150 - (side ? 0 : nH + 26);
+  const nextW = Math.max(120, Math.min(areaW * 0.26, ((avail - 40) / 2) * ratio));
+  const curW = Math.max(240, Math.min(areaW - 22 - nextW, avail * ratio));
   const mm = Math.floor(elapsed / 60);
   const ss = elapsed % 60;
   const upcoming = (k: number) =>
@@ -255,7 +294,8 @@ export function Presenter({ id, start }: { id: string; start: number }) {
         <button className="pl-btn" onClick={() => navigate(`#/editar/${id}/${n + 1}`)}><Pencil size={16} /> Editar</button>
         <button className="pl-icon" onClick={() => (window.opener ? window.close() : navigate("#/"))} title="Fechar"><X size={18} /></button>
       </header>
-      <div className="pl-pcols">
+      <div className={"pl-pcols " + notesPos}>
+        <div className="pl-pslides">
         <section className="pl-pcur">
           <div className="pl-plabel">Agora · {n + 1} / {total}</div>
           <SlideView key={`${n}:${deck.slides[n].id}`} deck={deck} html={deck.slides[n].html} width={curW} animate={dir} />
@@ -270,12 +310,26 @@ export function Presenter({ id, start }: { id: string; start: number }) {
           <div className="pl-plabel">Depois</div>
           {upcoming(n + 2)}
         </section>
-        <section className="pl-pnotes">
+        </div>
+        <div
+          className="pl-resize"
+          onPointerDown={startResize}
+          onDoubleClick={() => (side ? setNotesW(Math.round(w * 0.24)) : setNotesH(Math.round(h * 0.3)))}
+          title={side ? "Arraste para mudar a largura das notas (duplo clique: tamanho padrão)" : "Arraste para mudar a altura das notas (duplo clique: tamanho padrão)"}
+        />
+        <section className="pl-pnotes" style={side ? { width: nW } : { height: nH }}>
           <div className="pl-plabel">
             Notas · {n + 1} <span className={"pl-status " + (saved ? "saved" : "dirty")}>{saved ? "salvas" : "salvando…"}</span>
             <div className="pl-spacer" />
             <button className="pl-icon" onClick={() => setNoteSize((s) => Math.max(12, s - 2))} title="Letra menor">A−</button>
             <button className="pl-icon" onClick={() => setNoteSize((s) => Math.min(48, s + 2))} title="Letra maior">A+</button>
+            <button
+              className="pl-icon"
+              onClick={() => setNotesPos(side ? "bottom" : "right")}
+              title={side ? "Levar as notas para baixo" : "Levar as notas para a lateral direita"}
+            >
+              {side ? <PanelBottom size={16} /> : <PanelRight size={16} />}
+            </button>
           </div>
           <textarea
             style={{ fontSize: noteSize }}

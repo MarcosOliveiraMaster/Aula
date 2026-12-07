@@ -160,7 +160,19 @@ code { font: 13px ui-monospace, monospace; background: #f1e9e1; padding: 1px 5px
 .pl-plabel { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #a89584; }
 .pl-pnav { display: flex; gap: 10px; }
 .pl-endcard { display: grid; place-items: center; border: 1px dashed #4a3c30; border-radius: 6px; color: #a89584; font-size: 13px; }
-.pl-pnotes { flex: 1; min-width: 220px; }
+.pl-pslides { display: flex; gap: 22px; min-width: 0; min-height: 0; }
+.pl-pcols.right .pl-pslides { flex: 1; }
+.pl-pcols.bottom { flex-direction: column; gap: 0; }
+.pl-pcols.bottom .pl-pslides { flex: 1; justify-content: center; }
+.pl-pnotes { flex-shrink: 0; min-width: 0; min-height: 0; }
+.pl-pcols.right .pl-pnotes { margin-left: 0; }
+.pl-resize { flex-shrink: 0; border-radius: 4px; touch-action: none; position: relative; }
+.pl-resize::after { content: ""; position: absolute; border-radius: 3px; background: #3a2f26; transition: background .15s; }
+.pl-resize:hover::after, .pl-resize.on::after { background: var(--accent); }
+.pl-pcols.right .pl-resize { width: 14px; margin: 0 -4px; cursor: col-resize; }
+.pl-pcols.right .pl-resize::after { left: 5px; width: 4px; top: 30%; bottom: 30%; }
+.pl-pcols.bottom .pl-resize { height: 14px; margin: 6px 0; cursor: row-resize; }
+.pl-pcols.bottom .pl-resize::after { top: 5px; height: 4px; left: 40%; right: 40%; }
 .pl-pnotes textarea { flex: 1; min-height: 0; resize: none; border: 1px solid #3a2f26; border-radius: 12px; background: #1f1813; color: #fff; padding: 14px 16px; line-height: 1.5; font-family: "Inter", sans-serif; }
 .pl-pnotes textarea:focus { outline: none; border-color: #ff8a2a; }
 .pl-pnotes .pl-icon { color: #c9b8a8; }
