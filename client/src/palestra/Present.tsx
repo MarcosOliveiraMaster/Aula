@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, Maximize, PanelBottom, PanelRi
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { navigate } from "./router";
 import { useNotesLayout } from "./notesLayout";
+import { NotesEditor } from "./NotesEditor";
 import { SlideView } from "./SlideView";
 import { deckChannel, loadDeck, saveDeck, slideTitle, type Deck } from "./store";
 
@@ -207,7 +208,8 @@ export function Presenter({ id, start }: { id: string; start: number }) {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).tagName === "TEXTAREA") {
+      const t = e.target as HTMLElement;
+      if (t.tagName === "TEXTAREA" || t.isContentEditable) {
         if (e.key === "Escape") (e.target as HTMLElement).blur();
         return;
       }
@@ -313,11 +315,13 @@ export function Presenter({ id, start }: { id: string; start: number }) {
               {side ? <PanelBottom size={16} /> : <PanelRight size={16} />}
             </button>
           </div>
-          <textarea
-            style={{ fontSize: noteSize }}
+          <NotesEditor
+            key={deck.slides[n].id}
+            className="dark"
+            fontSize={noteSize}
             value={deck.slides[n].notes}
             placeholder="Sem notas neste slide. Escreva aqui: o texto é salvo automaticamente."
-            onChange={(e) => setNotes(e.target.value)}
+            onChange={(v) => v !== deckRef.current?.slides[n]?.notes && setNotes(v)}
           />
         </section>
       </div>

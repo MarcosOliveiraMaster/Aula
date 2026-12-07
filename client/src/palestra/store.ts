@@ -1,3 +1,5 @@
+import { notesText } from "./notesFormat";
+
 // Armazenamento das apresentações no navegador (IndexedDB).
 // Cada apresentação ("deck") guarda o CSS original, os slides em HTML e as notas do apresentador.
 
@@ -87,7 +89,7 @@ export function deleteDeck(id: string): Promise<undefined> {
 
 // Ao subir "version", a cópia salva no navegador volta à versão do site
 // (a versão anterior fica guardada como "cópia de segurança").
-export const BUNDLED = [{ id: "nova-palestra-master", url: "palestras/nova-palestra-master/deck.json", version: 5 }];
+export const BUNDLED = [{ id: "nova-palestra-master", url: "palestras/nova-palestra-master/deck.json", version: 6 }];
 
 export async function fetchBundled(url: string): Promise<Deck> {
   const res = await fetch(url, { cache: "no-cache" });
@@ -109,7 +111,7 @@ export async function ensureBundled(): Promise<void> {
         const byId = new Map(fresh.slides.map((s) => [s.id, s]));
         const changed = exists.slides.some((s) => {
           const f = byId.get(s.id);
-          return !f || s.html !== s.original || s.notes.trim() !== f.notes.trim();
+          return !f || s.html !== s.original || letters(s.notes) !== letters(f.notes);
         });
         if (changed) {
           await saveDeck({ ...exists, id: uid("p-"), title: `${exists.title} (cópia de segurança)`, source: undefined });
@@ -130,6 +132,9 @@ async function removeOldBackups() {
   for (const d of all) if (/\(cópia de segurança\)$/.test(d.title)) await deleteDeck(d.id);
   localStorage.setItem(key, "1");
 }
+
+/** Só as letras das notas: compara o conteúdo, ignorando formatação e espaços. */
+const letters = (notes: string) => notesText(notes).normalize("NFD").replace(/[^A-Za-z]/g, "");
 
 // ---------------------------------------------------------------------------
 
