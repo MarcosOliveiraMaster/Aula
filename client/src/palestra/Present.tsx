@@ -264,7 +264,7 @@ export function Presenter({ id, start }: { id: string; start: number }) {
   const nH = Math.max(90, Math.min(h * 0.75, notesH));
   const areaW = w - 44 - (side ? nW + 36 : 0);
   const avail = h - 150 - (side ? 0 : nH + 26);
-  const nextW = Math.max(120, Math.min(areaW * 0.26, ((avail - 40) / 2) * ratio));
+  const nextW = Math.max(110, Math.min(areaW * 0.24, ((avail - 90) / 3) * ratio));
   const curW = Math.max(240, Math.min(areaW - 22 - nextW, avail * ratio));
   const mm = Math.floor(elapsed / 60);
   const ss = elapsed % 60;
@@ -307,8 +307,10 @@ export function Presenter({ id, start }: { id: string; start: number }) {
         <section className="pl-pnext">
           <div className="pl-plabel">Próximo</div>
           {upcoming(n + 1)}
-          <div className="pl-plabel">Depois</div>
+          <div className="pl-plabel">Seguinte</div>
           {upcoming(n + 2)}
+          <div className="pl-plabel">Depois</div>
+          {upcoming(n + 3)}
         </section>
         </div>
         <div
