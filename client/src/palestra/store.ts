@@ -92,7 +92,7 @@ export function deleteDeck(id: string): Promise<undefined> {
 export const BUNDLED = [
   { id: "nova-palestra-master", url: "palestras/nova-palestra-master/deck.json", version: 8 },
   { id: "palestra-2026-2027", url: "palestras/palestra-2026-2027/deck.json", version: 1 },
-  { id: "evolucao-2022-2026", url: "palestras/evolucao-2022-2026/deck.json", version: 1 },
+  { id: "evolucao-2022-2026", url: "palestras/evolucao-2022-2026/deck.json", version: 2 },
 ];
 
 export async function fetchBundled(url: string): Promise<Deck> {
